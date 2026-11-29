@@ -2,6 +2,8 @@ import { Response } from 'express';
 import { AuthRequest } from '@/middleware';
 import { ListingService } from '@/services/listing.service';
 import { CreateListingPayload } from '@/validations';
+import { respondToServiceError } from '@/utils/safe-errors';
+import { getPagination } from '@/utils/pagination';
 
 export class ListingController {
   /**
@@ -11,8 +13,9 @@ export class ListingController {
    */
   static async getAll(req: AuthRequest, res: Response) {
     try {
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 12;
+      const pagination = getPagination(req, res, 12);
+      if (!pagination) return;
+      const { page, limit } = pagination;
       const sort = (req.query.sort as 'newest' | 'price-asc' | 'price-desc') || 'newest';
 
       const filters = {
@@ -37,11 +40,7 @@ export class ListingController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch listings';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'fetch listings');
     }
   }
 
@@ -58,12 +57,7 @@ export class ListingController {
         data: listing,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch listing';
-      const status = message === 'Listing not found' ? 404 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'fetch listing');
     }
   }
 
@@ -88,11 +82,7 @@ export class ListingController {
         message: 'Listing created successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to create listing';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'create listing');
     }
   }
 
@@ -118,12 +108,7 @@ export class ListingController {
         message: 'Listing updated successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to update listing';
-      const status = message.includes('Unauthorized') ? 403 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'update listing');
     }
   }
 
@@ -147,12 +132,7 @@ export class ListingController {
         message: 'Listing deleted successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to delete listing';
-      const status = message === 'Unauthorized to delete this listing' ? 403 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'delete listing');
     }
   }
 
@@ -162,8 +142,9 @@ export class ListingController {
   static async getUserListings(req: AuthRequest, res: Response) {
     try {
       const { userId } = req.params;
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 10;
+      const pagination = getPagination(req, res, 10);
+      if (!pagination) return;
+      const { page, limit } = pagination;
 
       const result = await ListingService.getUserListings(userId, page, limit);
 
@@ -173,11 +154,7 @@ export class ListingController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch user listings';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'fetch user listings');
     }
   }
 
@@ -212,12 +189,7 @@ export class ListingController {
         message: `Listing marked as ${isAvailable ? 'available' : 'unavailable'}`,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to update listing availability';
-      const status = message.includes('Unauthorized') ? 403 : message === 'Listing not found' ? 404 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'update listing availability');
     }
   }
 }

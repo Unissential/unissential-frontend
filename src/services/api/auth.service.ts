@@ -7,7 +7,6 @@ import { apiCall } from './client';
 import { UserDTO } from '@/types/api';
 
 export interface LoginResponse {
-  token: string;
   user: UserDTO;
 }
 
@@ -16,14 +15,12 @@ export const authService = {
    * Sign up new user
    */
   async signup(email: string, password: string, name: string, university: string) {
-    const result = await apiCall<LoginResponse>('/auth/signup', {
+    const result = await apiCall<{ message: string }>('/auth/signup', {
       method: 'POST',
       body: JSON.stringify({ email, password, name, university }),
     });
 
     if (result.success && result.data) {
-      localStorage.setItem('auth_token', result.data.token);
-      localStorage.setItem('current_user', JSON.stringify(result.data.user));
       return result.data;
     }
 
@@ -40,8 +37,6 @@ export const authService = {
     });
 
     if (result.success && result.data) {
-      localStorage.setItem('auth_token', result.data.token);
-      localStorage.setItem('current_user', JSON.stringify(result.data.user));
       return result.data;
     }
 
@@ -83,7 +78,7 @@ export const authService = {
   /**
    * Get current user
    */
-  async getCurrentUser() {
+  async getCurrentUser(): Promise<UserDTO | null> {
     const result = await apiCall<UserDTO>('/auth/me', {
       method: 'GET',
     });
@@ -92,6 +87,7 @@ export const authService = {
       return result.data;
     }
 
+    if (result.status === 401) return null;
     throw new Error(result.error || 'Failed to fetch current user');
   },
 
@@ -105,7 +101,6 @@ export const authService = {
     });
 
     if (result.success && result.data) {
-      localStorage.setItem('current_user', JSON.stringify(result.data));
       return result.data;
     }
 
@@ -115,25 +110,8 @@ export const authService = {
   /**
    * Logout
    */
-  logout() {
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('current_user');
-  },
-
-  /**
-   * Check if user is authenticated
-   */
-  isAuthenticated(): boolean {
-    if (typeof window === 'undefined') return false;
-    return !!localStorage.getItem('auth_token');
-  },
-
-  /**
-   * Get stored user
-   */
-  getStoredUser(): UserDTO | null {
-    if (typeof window === 'undefined') return null;
-    const user = localStorage.getItem('current_user');
-    return user ? JSON.parse(user) : null;
+  async logout() {
+    const result = await apiCall('/auth/logout', { method: 'POST' });
+    if (!result.success && result.status !== 401) throw new Error(result.error || 'Logout failed');
   },
 };

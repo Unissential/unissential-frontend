@@ -307,7 +307,6 @@ export class ListingService {
       views: listing.views,
       owner: {
         id: listing.owner.id,
-        email: listing.owner.email,
         name: listing.owner.name,
         university: listing.owner.university,
         isVerified: listing.owner.isVerified,

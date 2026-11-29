@@ -1,9 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyToken, extractTokenFromHeader } from '@/utils/auth';
+import { verifyToken } from '@/utils/auth';
+import { hashAuthToken } from '@/services/auth.service';
+import prisma from '@/config/database';
+import { logSafeError } from '@/utils/safe-errors';
 
 // Extend Express Request to include user data
 export interface AuthRequest extends Request {
   userId?: string;
+  sessionHash?: string;
   user?: {
     userId: string;
     email: string;
@@ -12,60 +16,48 @@ export interface AuthRequest extends Request {
 
 /**
  * Authentication middleware - verify JWT token
- * Extracts Bearer token from Authorization header and verifies signature
+ * Verifies the session cookie and its database-backed session.
  */
-export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
+export async function sessionMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
+  const cookie = req.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('unissential_session='));
+  if (!cookie) return res.status(401).json({ success: false, error: 'Authentication required' });
+
+  let decoded;
   try {
-    const authHeader = req.headers.authorization;
-    const token = extractTokenFromHeader(authHeader);
-
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        error: 'Missing or invalid authorization token',
-      });
-    }
-
-    const decoded = verifyToken(token);
-    req.userId = decoded.userId;
-    req.user = {
-      userId: decoded.userId,
-      email: decoded.email,
-    };
-
-    next();
+    decoded = verifyToken(decodeURIComponent(cookie.slice('unissential_session='.length)));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unauthorized';
-    res.status(401).json({
-      success: false,
-      error: message,
+    return res.status(401).json({ success: false, error: 'Invalid or expired session' });
+  }
+  try {
+    const sessionHash = hashAuthToken(decoded.sessionId);
+    const session = await prisma.authSession.findUnique({
+      where: { id: sessionHash },
+      include: { user: { select: { id: true, email: true, isVerified: true } } },
     });
+    if (!session || session.userId !== decoded.userId || session.expiresAt <= new Date()) {
+      return res.status(401).json({ success: false, error: 'Invalid or expired session' });
+    }
+    req.userId = session.user.id;
+    req.sessionHash = sessionHash;
+    req.user = { userId: session.user.id, email: session.user.email };
+    res.locals.isVerified = session.user.isVerified;
+    return next();
+  } catch (error) {
+    return next(error);
   }
 }
 
-/**
- * Optional authentication middleware
- * Attempts to authenticate but continues if token is missing or invalid
- */
-export function optionalAuthMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
-  try {
-    const authHeader = req.headers.authorization;
-    const token = extractTokenFromHeader(authHeader);
-
-    if (token) {
-      const decoded = verifyToken(token);
-      req.userId = decoded.userId;
-      req.user = {
-        userId: decoded.userId,
-        email: decoded.email,
-      };
+export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
+  return sessionMiddleware(req, res, (error?: unknown) => {
+    if (error) return next(error);
+    if (!res.locals.isVerified) {
+      return res.status(403).json({ success: false, error: 'Email verification required' });
     }
-
-    next();
-  } catch (error) {
-    // Silently ignore auth errors for optional auth
-    next();
-  }
+    return next();
+  });
 }
 
 /**
@@ -108,41 +100,15 @@ export function asyncHandler(fn: Function) {
  * Centralized error handling for all routes
  */
 export function errorMiddleware(err: Error, req: Request, res: Response, next: NextFunction) {
-  console.error('Error:', err);
-
-  if (err.message.includes('Invalid or expired token')) {
-    return res.status(401).json({
-      success: false,
-      error: 'Invalid or expired token',
-    });
+  const type = (err as Error & { type?: string }).type;
+  if (type === 'entity.parse.failed') {
+    return res.status(400).json({ success: false, error: 'Invalid request body' });
   }
-
-  if (err.message.includes('Token has expired')) {
-    return res.status(401).json({
-      success: false,
-      error: 'Token has expired',
-    });
+  if (type === 'entity.too.large') {
+    return res.status(413).json({ success: false, error: 'Request body too large' });
   }
-
-  if (err.message.includes('Invalid token signature')) {
-    return res.status(401).json({
-      success: false,
-      error: 'Invalid token signature',
-    });
-  }
-
-  if (err.message.includes('Validation error')) {
-    return res.status(400).json({
-      success: false,
-      error: err.message,
-    });
-  }
-
-  // Default error response
-  res.status(500).json({
-    success: false,
-    error: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
-  });
+  logSafeError('request', err);
+  return res.status(500).json({ success: false, error: 'Internal server error' });
 }
 
 /**

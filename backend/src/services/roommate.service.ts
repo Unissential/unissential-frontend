@@ -234,7 +234,6 @@ export class RoommateService {
       bio: profile.bio,
       user: {
         id: profile.user.id,
-        email: profile.user.email,
         name: profile.user.name,
         university: profile.user.university,
         isVerified: profile.user.isVerified,

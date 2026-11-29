@@ -143,7 +143,7 @@ function VerifyEmailContent() {
                   Back to Signup
                 </Link>
                 <p className="text-gray-600 text-sm">
-                  You can try signing up again to receive a new verification link.
+                  Return to signup and use the resend option to request a new verification link.
                 </p>
               </>
             )}

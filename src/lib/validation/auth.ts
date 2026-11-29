@@ -8,7 +8,10 @@ const EDU_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.edu$/i;
  */
 const eduEmailSchema = z
   .string()
+  .trim()
+  .toLowerCase()
   .email('Please enter a valid email address')
+  .max(254, 'Email must be at most 254 characters')
   .refine(
     (email) => EDU_EMAIL_REGEX.test(email),
     'Only university email addresses (.edu) are allowed'
@@ -18,13 +21,17 @@ const eduEmailSchema = z
  * Validates password strength
  * - Minimum 8 characters
  * - At least one uppercase letter
- * - At least one number
+ * - At least one lowercase letter, number, and special character
+ * - At most 72 UTF-8 bytes for bcrypt
  */
 const passwordSchema = z
   .string()
   .min(8, 'Password must be at least 8 characters')
   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one number');
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number')
+  .regex(/[!@#$%^&*]/, 'Password must contain at least one special character (!@#$%^&*)')
+  .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must be at most 72 bytes');
 
 /**
  * Signup form validation schema
@@ -52,7 +59,8 @@ export const signupSchema = z
  */
 export const loginSchema = z.object({
   email: eduEmailSchema,
-  password: z.string().min(1, 'Password is required'),
+  password: z.string().min(1, 'Password is required')
+    .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must be at most 72 bytes'),
   rememberMe: z.boolean().default(false),
 });
 

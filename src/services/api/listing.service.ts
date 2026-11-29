@@ -31,6 +31,14 @@ export interface ListingFilters {
   sort?: 'newest' | 'price-asc' | 'price-desc';
 }
 
+async function getListings(endpoint: string): Promise<ListingsResponse> {
+  const result = await apiCall<ListingDTO[]>(endpoint, { method: 'GET' });
+  if (result.success && Array.isArray(result.data) && result.pagination) {
+    return { data: result.data, pagination: result.pagination };
+  }
+  throw new Error(result.error || 'Invalid listing response');
+}
+
 export const listingService = {
   /**
    * Get all listings with optional filters
@@ -51,15 +59,7 @@ export const listingService = {
       });
     }
 
-    const result = await apiCall<ListingsResponse>(`/listings?${params}`, {
-      method: 'GET',
-    });
-
-    if (result.success && result.data) {
-      return result.data;
-    }
-
-    throw new Error(result.error);
+    return getListings(`/listings?${params}`);
   },
 
   /**
@@ -133,15 +133,7 @@ export const listingService = {
       limit: limit.toString(),
     });
 
-    const result = await apiCall<ListingsResponse>(`/listings/user/${userId}?${params}`, {
-      method: 'GET',
-    });
-
-    if (result.success && result.data) {
-      return result.data;
-    }
-
-    throw new Error(result.error);
+    return getListings(`/listings/user/${userId}?${params}`);
   },
 
   /**

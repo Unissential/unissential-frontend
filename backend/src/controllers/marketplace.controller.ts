@@ -2,6 +2,24 @@ import { Response } from 'express';
 import { AuthRequest } from '@/middleware';
 import { MarketplaceService } from '@/services/marketplace.service';
 import { CreateMarketplaceProductPayload } from '@/validations';
+import { Prisma } from '@prisma/client';
+
+function respondToMarketplaceError(res: Response, error: unknown, operation: string) {
+  if (error instanceof Error && error.constructor === Error) {
+    if (error.message === 'Product not found') {
+      return res.status(404).json({ success: false, error: 'Product not found' });
+    }
+    if (error.message === 'Unauthorized to update this product' ||
+        error.message === 'Unauthorized to delete this product') {
+      return res.status(403).json({ success: false, error: error.message });
+    }
+  }
+
+  const code = error instanceof Prisma.PrismaClientKnownRequestError &&
+    /^P\d{4}$/.test(error.code) ? error.code : undefined;
+  console.error('Marketplace operation failed', { operation, ...(code ? { code } : {}) });
+  return res.status(500).json({ success: false, error: 'Marketplace service unavailable' });
+}
 
 const marketplaceFilterOptions = {
   category: ['electronics', 'textbooks', 'furniture', 'appliances', 'bikes', 'clothing', 'other'],
@@ -104,11 +122,7 @@ export class MarketplaceController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch products';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'fetch products');
     }
   }
 
@@ -125,12 +139,7 @@ export class MarketplaceController {
         data: product,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch product';
-      const status = message === 'Product not found' ? 404 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'fetch product');
     }
   }
 
@@ -155,11 +164,7 @@ export class MarketplaceController {
         message: 'Product created successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to create product';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'create product');
     }
   }
 
@@ -185,16 +190,7 @@ export class MarketplaceController {
         message: 'Product updated successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to update product';
-      const status = message.includes('Unauthorized')
-        ? 403
-        : message === 'Product not found'
-          ? 404
-          : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'update product');
     }
   }
 
@@ -219,16 +215,7 @@ export class MarketplaceController {
         message: 'Product marked as sold',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to mark product as sold';
-      const status = message.includes('Unauthorized')
-        ? 403
-        : message === 'Product not found'
-          ? 404
-          : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'mark product sold');
     }
   }
 
@@ -252,16 +239,7 @@ export class MarketplaceController {
         message: 'Product deleted successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to delete product';
-      const status = message.includes('Unauthorized')
-        ? 403
-        : message === 'Product not found'
-          ? 404
-          : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'delete product');
     }
   }
 
@@ -283,11 +261,7 @@ export class MarketplaceController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch user products';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'fetch user products');
     }
   }
 
@@ -311,11 +285,7 @@ export class MarketplaceController {
         message: 'Product saved',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to save product';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'save product');
     }
   }
 
@@ -339,11 +309,7 @@ export class MarketplaceController {
         message: 'Product unsaved',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to unsave product';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'unsave product');
     }
   }
 
@@ -371,11 +337,7 @@ export class MarketplaceController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch saved products';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'fetch saved products');
     }
   }
 
@@ -399,11 +361,7 @@ export class MarketplaceController {
         data: { isSaved },
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to check saved status';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      return respondToMarketplaceError(res, error, 'check saved status');
     }
   }
 }

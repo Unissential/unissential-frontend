@@ -9,6 +9,8 @@ import { PremiumButton } from '@/components/ui';
 import { Container } from '@/components/ui';
 import { Logo } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
 
 const navItems = [
   { label: 'Lease', href: '/leasing' },
@@ -19,6 +21,18 @@ const navItems = [
 export const Navbar = () => {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const { isAuthenticated, logout } = useAuth();
+  const { addToast } = useToast();
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      setIsOpen(false);
+      router.push('/');
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Logout failed', 'error');
+    }
+  };
 
   const menuVariants = {
     hidden: { opacity: 0, y: -20 },
@@ -65,13 +79,13 @@ export const Navbar = () => {
             {/* Desktop CTA Buttons */}
             <div className="hidden md:flex items-center gap-3">
               <motion.div whileHover={{ scale: 1.05 }}>
-                <PremiumButton variant="outline" size="md" onClick={() => router.push('/login')}>
-                  Login
+                <PremiumButton variant="outline" size="md" onClick={() => router.push(isAuthenticated ? '/dashboard' : '/login')}>
+                  {isAuthenticated ? 'Dashboard' : 'Login'}
                 </PremiumButton>
               </motion.div>
               <motion.div whileHover={{ scale: 1.05 }}>
-                <PremiumButton variant="primary" size="md" onClick={() => router.push('/signup')}>
-                  Sign Up
+                <PremiumButton variant="primary" size="md" onClick={() => isAuthenticated ? void handleLogout() : router.push('/signup')}>
+                  {isAuthenticated ? 'Logout' : 'Sign Up'}
                 </PremiumButton>
               </motion.div>
             </div>
@@ -129,22 +143,26 @@ export const Navbar = () => {
                   size="md"
                   className="w-full"
                   onClick={() => {
-                    router.push('/login');
+                    router.push(isAuthenticated ? '/dashboard' : '/login');
                     setIsOpen(false);
                   }}
                 >
-                  Login
+                  {isAuthenticated ? 'Dashboard' : 'Login'}
                 </PremiumButton>
                 <PremiumButton
                   variant="primary"
                   size="md"
                   className="w-full"
                   onClick={() => {
-                    router.push('/signup');
-                    setIsOpen(false);
+                    if (isAuthenticated) {
+                      void handleLogout();
+                    } else {
+                      router.push('/signup');
+                      setIsOpen(false);
+                    }
                   }}
                 >
-                  Sign Up
+                  {isAuthenticated ? 'Logout' : 'Sign Up'}
                 </PremiumButton>
               </div>
             </motion.div>

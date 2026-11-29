@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test:integration": "npm run build && node --test tests/marketplace.integration.test.cjs",
+    "test:auth": "npm run build && node --test tests/auth.integration.test.cjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
@@ -25,6 +26,8 @@
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
+    "express-rate-limit": "7.5.0",
+    "helmet": "8.1.0",
     "jsonwebtoken": "^9.0.2",
     "tsconfig-paths": "^4.2.0",
     "zod": "^3.22.4"

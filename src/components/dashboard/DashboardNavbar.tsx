@@ -6,7 +6,8 @@ import { Menu, Bell, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { useCurrentUser } from '@/hooks/useDashboard';
-import { clearAuth } from '@/lib/auth';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -17,12 +18,18 @@ interface DashboardNavbarProps {
 
 export function DashboardNavbar({ onMenuClick, unreadCount }: DashboardNavbarProps) {
   const { user } = useCurrentUser();
+  const { logout } = useAuth();
+  const { addToast } = useToast();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const handleLogout = () => {
-    clearAuth();
-    router.push('/');
+  const handleLogout = async () => {
+    try {
+      await logout();
+      router.push('/');
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Logout failed', 'error');
+    }
   };
 
   return (

@@ -1,268 +1,137 @@
+import { createHash, randomBytes } from 'crypto';
+import { Prisma, User } from '@prisma/client';
 import prisma from '@/config/database';
-import { hashPassword, comparePassword, generateToken, generateVerificationToken } from '@/utils/auth';
-import { UserDTO, SignupPayload, LoginPayload } from '@/types';
+import { comparePassword, generateToken, generateVerificationToken, hashPassword, verifyToken } from '@/utils/auth';
+import { LoginPayload, SignupPayload, UserDTO } from '@/types';
+import { assertEmailTransport, sendVerificationEmail } from './verification-email.service';
+
+const VERIFICATION_LIFETIME = 24 * 60 * 60 * 1000;
+const RESEND_COOLDOWN = 60 * 1000;
+const GENERIC_SIGNUP_MESSAGE = 'If the account can be registered, a verification email will be sent.';
+const GENERIC_RESEND_MESSAGE = 'If the account needs verification, an email will be sent.';
+const dummyHash = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+
+export function hashAuthToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function formatUser(user: User): UserDTO {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    university: user.university,
+    isVerified: user.isVerified,
+    profilePicture: user.profilePicture ?? undefined,
+    bio: user.bio ?? undefined,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
 
 export class AuthService {
-  /**
-   * Sign up a new user
-   * 1. Validates user doesn't exist
-   * 2. Hashes password with bcrypt (10 rounds)
-   * 3. Generates verification token (32-byte crypto token)
-   * 4. Saves user to database
-   * 5. Returns JWT token and user info
-   */
   static async signup(payload: SignupPayload) {
-    // Check if user already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email: payload.email },
-    });
-
-    if (existingUser) {
-      throw new Error('Email already registered. Please use a different email or log in.');
-    }
-
-    // Validate email format (should be enforced by validation schema, but double-check)
-    if (!payload.email.endsWith('.edu')) {
-      throw new Error('Only .edu email addresses are allowed');
-    }
-
-    // Hash password with bcrypt
-    let hashedPassword: string;
+    await assertEmailTransport();
+    const token = generateVerificationToken();
+    const now = new Date();
+    const password = await hashPassword(payload.password);
     try {
-      hashedPassword = await hashPassword(payload.password);
-    } catch (error) {
-      console.error('Password hashing error:', error);
-      throw new Error('Failed to process password. Please try again.');
-    }
-
-    // Generate verification token (64-character hex string)
-    const verificationToken = generateVerificationToken();
-    const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-
-    // Create user in database
-    let user;
-    try {
-      user = await prisma.user.create({
-        data: {
-          email: payload.email,
-          password: hashedPassword,
-          name: payload.name,
-          university: payload.university,
-          verificationToken,
-          verificationExpires,
-          isVerified: false,
-        },
+      await prisma.$transaction(async (tx) => {
+        const existing = await tx.user.findFirst({
+          where: { email: { equals: payload.email, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        if (existing) return;
+        await tx.user.create({
+          data: {
+            ...payload,
+            password,
+            verificationToken: hashAuthToken(token),
+            verificationExpires: new Date(now.getTime() + VERIFICATION_LIFETIME),
+            verificationSentAt: now,
+          },
+        });
+        await sendVerificationEmail(payload.email, token);
       });
     } catch (error) {
-      console.error('User creation error:', error);
-      throw new Error('Failed to create user account. Please try again.');
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
+        throw error;
+      }
     }
-
-    // Generate JWT token
-    let token: string;
-    try {
-      token = generateToken({
-        userId: user.id,
-        email: user.email,
-      });
-    } catch (error) {
-      console.error('Token generation error:', error);
-      throw new Error('Failed to generate authentication token. Please try again.');
-    }
-
-    // TODO: Send verification email with verificationToken
-    console.log(`[DEBUG] Verification token for ${user.email}: ${verificationToken}`);
-
-    return {
-      token,
-      user: this.formatUserDTO(user),
-      message: 'Signup successful. Please check your email to verify your account.',
-    };
+    return { message: GENERIC_SIGNUP_MESSAGE };
   }
 
-  /**
-   * Login a user
-   * 1. Finds user by email
-   * 2. Compares password with bcrypt hash
-   * 3. Returns JWT token if credentials are valid
-   */
   static async login(payload: LoginPayload) {
-    // Find user by email
-    const user = await prisma.user.findUnique({
-      where: { email: payload.email },
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: payload.email, mode: 'insensitive' } },
     });
+    const valid = await comparePassword(payload.password, user?.password ?? dummyHash);
+    if (!user || !valid) throw new Error('Invalid email or password');
+    if (!user.isVerified) throw new Error('Email verification required');
 
-    if (!user) {
-      throw new Error('Invalid email or password');
-    }
-
-    // Compare password using bcrypt
-    let isPasswordValid: boolean;
-    try {
-      isPasswordValid = await comparePassword(payload.password, user.password);
-    } catch (error) {
-      console.error('Password comparison error:', error);
-      throw new Error('Authentication failed. Please try again.');
-    }
-
-    if (!isPasswordValid) {
-      throw new Error('Invalid email or password');
-    }
-
-    // Generate JWT token
-    let token: string;
-    try {
-      token = generateToken({
-        userId: user.id,
-        email: user.email,
-      });
-    } catch (error) {
-      console.error('Token generation error:', error);
-      throw new Error('Failed to generate authentication token. Please try again.');
-    }
-
-    return {
-      token,
-      user: this.formatUserDTO(user),
-      message: 'Login successful',
-    };
+    const sessionId = randomBytes(32).toString('hex');
+    const token = generateToken({ userId: user.id, email: user.email, sessionId });
+    const claims = verifyToken(token);
+    if (!claims.exp) throw new Error('Token expiry is not configured');
+    await prisma.authSession.create({
+      data: { id: hashAuthToken(sessionId), userId: user.id, expiresAt: new Date(claims.exp * 1000) },
+    });
+    return { token, user: formatUser(user), expiresAt: new Date(claims.exp * 1000) };
   }
 
-  /**
-   * Verify email
-   * 1. Finds user by verification token
-   * 2. Checks token hasn't expired
-   * 3. Marks user as verified
-   * 4. Clears verification token
-   */
   static async verifyEmail(token: string) {
-    // Find user with matching verification token
-    const user = await prisma.user.findUnique({
-      where: { verificationToken: token },
-    });
-
-    if (!user) {
-      throw new Error('Invalid verification token');
-    }
-
-    // Check token expiration
-    if (user.verificationExpires && user.verificationExpires < new Date()) {
-      throw new Error('Verification token has expired. Please request a new one.');
-    }
-
-    // Already verified check
-    if (user.isVerified) {
-      throw new Error('Email is already verified');
-    }
-
-    // Mark user as verified and clear token
-    let updatedUser;
-    try {
-      updatedUser = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          isVerified: true,
-          verificationToken: null,
-          verificationExpires: null,
+    const hash = hashAuthToken(token);
+    return prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { verificationToken: hash } });
+      if (!user) throw new Error('Invalid or expired verification token');
+      const result = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          isVerified: false,
+          verificationToken: hash,
+          verificationExpires: { gt: new Date() },
         },
+        data: { isVerified: true, verificationToken: null, verificationExpires: null },
       });
-    } catch (error) {
-      console.error('Email verification error:', error);
-      throw new Error('Failed to verify email. Please try again.');
-    }
-
-    return this.formatUserDTO(updatedUser);
+      if (result.count !== 1) throw new Error('Invalid or expired verification token');
+      return formatUser({ ...user, isVerified: true });
+    });
   }
 
-  /**
-   * Resend verification email
-   * 1. Finds user by email
-   * 2. Generates new verification token
-   * 3. Expires old token
-   * 4. Saves new token with 24-hour expiration
-   */
   static async resendVerificationEmail(email: string) {
-    // Find user by email
-    const user = await prisma.user.findUnique({
-      where: { email },
-    });
-
-    if (!user) {
-      throw new Error('User not found with this email');
-    }
-
-    // Check if already verified
-    if (user.isVerified) {
-      throw new Error('Email is already verified');
-    }
-
-    // Generate new verification token
-    const verificationToken = generateVerificationToken();
-    const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-
-    // Update user with new token
-    try {
-      await prisma.user.update({
-        where: { id: user.id },
+    await assertEmailTransport();
+    const token = generateVerificationToken();
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' } },
+      });
+      if (!user || user.isVerified) return;
+      const result = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          isVerified: false,
+          OR: [
+            { verificationSentAt: null },
+            { verificationSentAt: { lte: new Date(now.getTime() - RESEND_COOLDOWN) } },
+          ],
+        },
         data: {
-          verificationToken,
-          verificationExpires,
+          verificationToken: hashAuthToken(token),
+          verificationExpires: new Date(now.getTime() + VERIFICATION_LIFETIME),
+          verificationSentAt: now,
         },
       });
-    } catch (error) {
-      console.error('Token regeneration error:', error);
-      throw new Error('Failed to resend verification email. Please try again.');
-    }
-
-    // TODO: Send verification email with new token
-    console.log(`[DEBUG] New verification token for ${user.email}: ${verificationToken}`);
-
-    return {
-      message: 'Verification email sent. Please check your inbox.',
-    };
+      if (result.count === 1) await sendVerificationEmail(user.email, token);
+    });
+    return { message: GENERIC_RESEND_MESSAGE };
   }
 
-  /**
-   * Get user by ID
-   */
   static async getUserById(userId: string): Promise<UserDTO> {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    return this.formatUserDTO(user);
+    return formatUser(await prisma.user.findUniqueOrThrow({ where: { id: userId } }));
   }
 
-  /**
-   * Update user profile
-   */
   static async updateProfile(userId: string, data: { name?: string; bio?: string; profilePicture?: string }) {
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data,
-    });
-
-    return this.formatUserDTO(user);
-  }
-
-  /**
-   * Format user DTO (remove sensitive data)
-   */
-  private static formatUserDTO(user: any): UserDTO {
-    return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      university: user.university,
-      isVerified: user.isVerified,
-      profilePicture: user.profilePicture,
-      bio: user.bio,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    };
+    return formatUser(await prisma.user.update({ where: { id: userId }, data }));
   }
 }

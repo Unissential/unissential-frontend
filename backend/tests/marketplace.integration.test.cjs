@@ -18,10 +18,12 @@ if (
 process.env.DATABASE_URL = databaseUrl;
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
+process.env.CLIENT_URL = 'http://127.0.0.1:3001';
 require('../dist/register-paths');
 const app = require('../dist/app').default;
 const prisma = require('../dist/config/database').default;
 const { generateToken } = require('../dist/utils/auth');
+const { hashAuthToken } = require('../dist/services/auth.service');
 
 test('marketplace CRUD, pagination, privacy and saved products enforce ownership', async () => {
   const marker = randomUUID();
@@ -45,19 +47,30 @@ test('marketplace CRUD, pagination, privacy and saved products enforce ownership
     server = await new Promise((resolve) => {
       const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
     });
-    const base = `http://127.0.0.1:${server.address().port}/api/marketplace`;
-    const tokens = users.map((user) => generateToken({ userId: user.id, email: user.email }));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const tokens = [];
+    for (const user of users) {
+      const sessionId = randomBytes(32).toString('hex');
+      await prisma.authSession.create({
+        data: { id: hashAuthToken(sessionId), userId: user.id, expiresAt: new Date(Date.now() + 3600000) },
+      });
+      tokens.push(generateToken({ userId: user.id, email: user.email, sessionId }));
+    }
 
-    async function request(path, method = 'GET', token, body) {
+    async function requestApi(path, method = 'GET', token, body) {
       const response = await fetch(`${base}${path}`, {
         method,
         headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          Origin: process.env.CLIENT_URL,
+          ...(token ? { Cookie: `unissential_session=${token}` } : {}),
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
       return { status: response.status, body: await response.json() };
+    }
+    async function request(path, method = 'GET', token, body) {
+      return requestApi(`/marketplace${path}`, method, token, body);
     }
 
     const payload = {
@@ -74,6 +87,9 @@ test('marketplace CRUD, pagination, privacy and saved products enforce ownership
     const created = await request('', 'POST', tokens[0], payload);
     assert.equal(created.status, 201);
     const productId = created.body.data.id;
+    const stored = await prisma.marketplaceProduct.findUnique({ where: { id: productId } });
+    assert.equal(stored.sellerId, users[0].id);
+    assert.deepEqual(stored.images, payload.images);
     assert.deepEqual(Object.keys(created.body.data.seller).sort(), [
       'id',
       'isVerified',
@@ -81,7 +97,7 @@ test('marketplace CRUD, pagination, privacy and saved products enforce ownership
       'profilePicture',
     ]);
 
-    const list = await request(`?search=${marker}&page=1&limit=1&minPrice=42.4&maxPrice=42.6`);
+    const list = await request(`?search=${marker}&page=1&limit=1&minPrice=42.4&maxPrice=42.6&category=textbooks&condition=good`);
     assert.equal(list.status, 200);
     assert.equal(list.body.data[0].id, productId);
     assert.deepEqual(list.body.pagination, { page: 1, limit: 1, total: 1, pages: 1 });
@@ -149,8 +165,10 @@ test('marketplace CRUD, pagination, privacy and saved products enforce ownership
     });
     assert.equal(updated.status, 200);
     assert.equal(updated.body.data.title, `Updated ${marker}`);
+    assert.equal((await prisma.marketplaceProduct.findUnique({ where: { id: productId } })).title, `Updated ${marker}`);
 
     assert.equal((await request(`/${productId}/save`, 'POST', tokens[1])).status, 200);
+    assert.ok(await prisma.savedProduct.findUnique({ where: { userId_productId: { userId: users[1].id, productId } } }));
     assert.equal((await request(`/${productId}/saved`, 'GET', tokens[1])).body.data.isSaved, true);
     assert.equal((await request(`/${productId}/saved`, 'GET', tokens[2])).body.data.isSaved, false);
     const saved = await request('/saved', 'GET', tokens[1]);
@@ -164,13 +182,44 @@ test('marketplace CRUD, pagination, privacy and saved products enforce ownership
     assert.equal((await request(`/${productId}/save`, 'DELETE', tokens[2])).status, 200);
     assert.equal((await request(`/${productId}/saved`, 'GET', tokens[1])).body.data.isSaved, true);
     assert.equal((await request(`/${productId}/save`, 'DELETE', tokens[1])).status, 200);
+    assert.equal(await prisma.savedProduct.findUnique({ where: { userId_productId: { userId: users[1].id, productId } } }), null);
     assert.equal((await request(`/${productId}/saved`, 'GET', tokens[1])).body.data.isSaved, false);
+
+    const listingPayload = {
+      title: `Test listing ${marker}`,
+      description: 'An isolated listing ownership test',
+      price: 500,
+      location: 'Test Campus',
+      images: ['https://example.com/listing.jpg'],
+      bedrooms: 1,
+      bathrooms: 1,
+    };
+    assert.equal((await requestApi('/listings', 'POST', undefined, listingPayload)).status, 401);
+    const listing = await requestApi('/listings', 'POST', tokens[0], listingPayload);
+    assert.equal(listing.status, 201);
+    assert.equal('email' in listing.body.data.owner, false);
+    assert.equal((await requestApi(`/listings/${listing.body.data.id}`, 'PUT', tokens[1], { title: 'Not the owner' })).status, 403);
+    assert.equal((await requestApi(`/listings/${listing.body.data.id}`, 'DELETE', tokens[1])).status, 403);
+    assert.equal((await requestApi(`/listings/${listing.body.data.id}`, 'DELETE', tokens[0])).status, 200);
+
+    const profilePayload = { age: 22, budget: 500, sleepSchedule: 'flexible', cleanliness: 'flexible' };
+    assert.equal((await requestApi('/roommates', 'POST', undefined, profilePayload)).status, 401);
+    const profile = await requestApi('/roommates', 'POST', tokens[0], profilePayload);
+    assert.equal(profile.status, 201);
+    assert.equal('email' in profile.body.data.user, false);
+    assert.equal((await requestApi('/roommates', 'PUT', tokens[1], { budget: 900 })).status, 404);
+    assert.equal((await requestApi('/roommates', 'DELETE', tokens[1])).status, 404);
+    const unchanged = await requestApi(`/roommates/${profile.body.data.id}`);
+    assert.equal(unchanged.body.data.budget, 500);
+    assert.equal('email' in unchanged.body.data.user, false);
+    assert.equal((await requestApi('/roommates', 'DELETE', tokens[0])).status, 200);
 
     assert.equal(
       (await request(`/${productId}/sold`, 'PATCH', tokens[0])).body.data.isAvailable,
       false
     );
     assert.equal((await request(`/${productId}`, 'DELETE', tokens[0])).status, 200);
+    assert.equal(await prisma.marketplaceProduct.findUnique({ where: { id: productId } }), null);
     assert.equal((await request(`/${productId}`)).status, 404);
   } finally {
     if (server)
