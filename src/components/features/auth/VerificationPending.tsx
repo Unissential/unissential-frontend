@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, Loader } from 'lucide-react';
+import { authService } from '@/services/api/auth.service';
 
 interface VerificationPendingProps {
   email: string;
@@ -23,19 +24,8 @@ export function VerificationPending({ email, fullName, onResendClick }: Verifica
     setResendMessage('');
 
     try {
-      const response = await fetch('/api/auth/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, fullName }),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setResendMessage('✓ Email resent! Check your inbox.');
-      } else {
-        setResendMessage(`Error: ${data.error}`);
-      }
+      await authService.resendVerification(email);
+      setResendMessage('✓ If verification is needed, an email will be sent.');
     } catch (error) {
       setResendMessage('Failed to resend email. Try again.');
       console.error('Resend error:', error);
@@ -66,7 +56,7 @@ export function VerificationPending({ email, fullName, onResendClick }: Verifica
       <h1 className="text-3xl font-bold text-gray-900 mb-2">Check Your Email</h1>
 
       {/* Description */}
-      <p className="text-gray-600 mb-2">We sent a verification link to:</p>
+      <p className="text-gray-600 mb-2">If verification is needed, a link will be sent to:</p>
 
       <motion.p
         className="text-lg font-semibold text-indigo-600 mb-6 break-all"

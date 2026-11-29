@@ -1,4 +1,4 @@
-export { apiCall, getAuthHeader } from './client';
+export { apiCall } from './client';
 export { authService } from './auth.service';
 export { listingService } from './listing.service';
 export { marketplaceService } from './marketplace.service';

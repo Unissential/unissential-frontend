@@ -2,13 +2,10 @@
 
 import { motion } from 'framer-motion';
 import { Save, ChevronRight, Bell, Lock, User } from 'lucide-react';
-import { useState } from 'react';
-
-const mockCurrentUser = {
-  name: 'Your Name',
-  email: 'your@email.com',
-  university: 'State University',
-};
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
+import { authService } from '@/services/api/auth.service';
 
 const container = {
   hidden: { opacity: 0 },
@@ -24,21 +21,33 @@ const item = {
 };
 
 export default function SettingsPage() {
+  const { user, updateUser } = useAuth();
+  const { addToast } = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState({
-    name: mockCurrentUser.name,
-    email: mockCurrentUser.email,
-    university: mockCurrentUser.university,
-    bio: 'CS junior interested in student housing and roommate matching.',
+    name: '',
+    email: '',
+    university: '',
+    bio: '',
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  useEffect(() => {
+    if (user) setProfileData({ name: user.name, email: user.email, university: user.university, bio: user.bio || '' });
+  }, [user]);
 
   const handleSave = async () => {
     setIsSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setIsSaving(false);
-    setIsEditing(false);
+    try {
+      const updated = await authService.updateProfile(profileData.name, profileData.bio);
+      updateUser(updated);
+      setIsEditing(false);
+      addToast('Profile updated', 'success');
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Failed to update profile', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const sections = [
@@ -227,6 +236,7 @@ export default function SettingsPage() {
                 ) : (
                   <input
                     type={field.type || 'text'}
+                    readOnly={field.key === 'email' || field.key === 'university'}
                     value={profileData[field.key as keyof typeof profileData]}
                     onChange={(e) =>
                       setProfileData({

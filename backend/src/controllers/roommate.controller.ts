@@ -2,6 +2,8 @@ import { Response } from 'express';
 import { AuthRequest } from '@/middleware';
 import { RoommateService } from '@/services/roommate.service';
 import { CreateRoommateProfilePayload } from '@/validations';
+import { respondToServiceError } from '@/utils/safe-errors';
+import { getPagination } from '@/utils/pagination';
 
 export class RoommateController {
   /**
@@ -9,8 +11,9 @@ export class RoommateController {
    */
   static async getAll(req: AuthRequest, res: Response) {
     try {
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 10;
+      const pagination = getPagination(req, res, 10);
+      if (!pagination) return;
+      const { page, limit } = pagination;
 
       const filters = {
         university: req.query.university as string,
@@ -27,11 +30,7 @@ export class RoommateController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch roommate profiles';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'fetch roommate profiles');
     }
   }
 
@@ -48,12 +47,7 @@ export class RoommateController {
         data: profile,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch roommate profile';
-      const status = message === 'Roommate profile not found' ? 404 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'fetch roommate profile');
     }
   }
 
@@ -70,12 +64,7 @@ export class RoommateController {
         data: profile,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch roommate profile';
-      const status = message === 'Roommate profile not found' ? 404 : 400;
-      res.status(status).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'fetch user roommate profile');
     }
   }
 
@@ -100,11 +89,7 @@ export class RoommateController {
         message: 'Roommate profile created successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to create roommate profile';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'create roommate profile');
     }
   }
 
@@ -129,11 +114,7 @@ export class RoommateController {
         message: 'Roommate profile updated successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to update roommate profile';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'update roommate profile');
     }
   }
 
@@ -156,11 +137,7 @@ export class RoommateController {
         message: 'Roommate profile deleted successfully',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to delete roommate profile';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'delete roommate profile');
     }
   }
 
@@ -176,8 +153,9 @@ export class RoommateController {
         });
       }
 
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 10;
+      const pagination = getPagination(req, res, 10);
+      if (!pagination) return;
+      const { page, limit } = pagination;
 
       const result = await RoommateService.findCompatible(req.userId, page, limit);
 
@@ -187,11 +165,7 @@ export class RoommateController {
         pagination: result.pagination,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to find compatible roommates';
-      res.status(400).json({
-        success: false,
-        error: message,
-      });
+      respondToServiceError(res, error, 'find compatible roommates');
     }
   }
 }

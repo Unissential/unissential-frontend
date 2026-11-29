@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { isAuthenticated, getCurrentUser } from '@/lib/auth';
+import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 
 /**
@@ -10,15 +10,13 @@ import { useRouter } from 'next/navigation';
  */
 export function useAuthGuard() {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(true);
+  const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
-    if (!isAuthenticated()) {
+    if (!isLoading && !isAuthenticated) {
       router.push('/login');
-    } else {
-      setIsLoading(false);
     }
-  }, [router]);
+  }, [router, isLoading, isAuthenticated]);
 
   return { isLoading };
 }
@@ -27,15 +25,7 @@ export function useAuthGuard() {
  * Hook to get current user
  */
 export function useCurrentUser() {
-  const [user, setUser] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const currentUser = getCurrentUser();
-    setUser(currentUser);
-    setIsLoading(false);
-  }, []);
-
+  const { user, isLoading } = useAuth();
   return { user, isLoading };
 }
 

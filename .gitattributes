@@ -1,0 +1,2 @@
+backend/prisma/migrations/20200101000000_baseline/migration.sql -text
+backend/prisma/migrations/20261123000000_add_auth_sessions/migration.sql -text whitespace=cr-at-eol

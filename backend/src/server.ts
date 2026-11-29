@@ -2,6 +2,7 @@ import 'dotenv/config';
 import './register-paths';
 import app from '@/app';
 import prisma from '@/config/database';
+import { logSafeError } from '@/utils/safe-errors';
 
 const PORT = Number(process.env.PORT || 5000);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -49,11 +50,11 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 // Handle unhandled errors
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+process.on('unhandledRejection', (reason) => {
+  logSafeError('unhandled rejection', reason);
 });
 
 process.on('uncaughtException', (error) => {
-  console.error('Uncaught Exception:', error);
+  logSafeError('uncaught exception', error);
   process.exit(1);
 });

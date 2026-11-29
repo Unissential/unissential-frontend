@@ -1,0 +1,138 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { spawnSync } = require('node:child_process');
+const { Prisma } = require('@prisma/client');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-only-secret-with-at-least-32-characters';
+require('../dist/register-paths');
+const { ListingController } = require('../dist/controllers/listing.controller');
+const { RoommateController } = require('../dist/controllers/roommate.controller');
+const { ListingService } = require('../dist/services/listing.service');
+const { RoommateService } = require('../dist/services/roommate.service');
+const { HealthController } = require('../dist/controllers/health.controller');
+const { errorMiddleware } = require('../dist/middleware');
+const prisma = require('../dist/config/database').default;
+
+function response() {
+  return {
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+test('listing and roommate failures hide sensitive database details', async () => {
+  const operations = [
+    [ListingController, ListingService, 'getAll', 'getAllListings'],
+    [ListingController, ListingService, 'getById', 'getListingById'],
+    [ListingController, ListingService, 'create', 'createListing'],
+    [ListingController, ListingService, 'update', 'updateListing'],
+    [ListingController, ListingService, 'delete', 'deleteListing'],
+    [ListingController, ListingService, 'getUserListings', 'getUserListings'],
+    [ListingController, ListingService, 'toggleAvailability', 'toggleAvailability'],
+    [RoommateController, RoommateService, 'getAll', 'getAllProfiles'],
+    [RoommateController, RoommateService, 'getById', 'getProfileById'],
+    [RoommateController, RoommateService, 'getUserProfile', 'getUserProfile'],
+    [RoommateController, RoommateService, 'create', 'createProfile'],
+    [RoommateController, RoommateService, 'update', 'updateProfile'],
+    [RoommateController, RoommateService, 'delete', 'deleteProfile'],
+    [RoommateController, RoommateService, 'findCompatible', 'findCompatible'],
+  ];
+  const secret = 'sensitive-database-detail';
+  const logs = [];
+  const originalLog = console.error;
+  console.error = (...args) => logs.push(args);
+  try {
+    for (const [controller, service, method, serviceMethod] of operations) {
+      const original = service[serviceMethod];
+      service[serviceMethod] = async () => {
+        throw new Prisma.PrismaClientKnownRequestError(secret, { code: 'P2002', clientVersion: 'test' });
+      };
+      try {
+        const res = response();
+        await controller[method]({ query: {}, params: { id: 'id', userId: 'user' }, userId: 'user', body: { isAvailable: true } }, res);
+        assert.equal(res.statusCode, 500, method);
+        assert.deepEqual(res.body, { success: false, error: 'Service unavailable' });
+      } finally {
+        service[serviceMethod] = original;
+      }
+    }
+    assert.equal(logs.length, operations.length);
+    assert.equal(JSON.stringify(logs).includes(secret), false);
+  } finally {
+    console.error = originalLog;
+  }
+});
+
+test('expected errors and invalid pagination retain safe client statuses', async () => {
+  const original = ListingService.deleteListing;
+  try {
+    ListingService.deleteListing = async () => { throw new Error('Unauthorized - only the listing owner can delete this listing'); };
+    const denied = response();
+    await ListingController.delete({ params: { id: 'id' }, userId: 'user' }, denied);
+    assert.equal(denied.statusCode, 403);
+    for (const [controller, method] of [[ListingController, 'getAll'], [ListingController, 'getUserListings'], [RoommateController, 'getAll'], [RoommateController, 'findCompatible']]) {
+      for (const query of [{ page: '0' }, { limit: '101' }, { page: ['1', '2'] }]) {
+        const res = response();
+        await controller[method]({ query, params: {}, userId: 'user' }, res);
+        assert.equal(res.statusCode, 400, method);
+      }
+    }
+  } finally {
+    ListingService.deleteListing = original;
+  }
+});
+
+test('central and health failures hide sensitive errors in responses and logs', async () => {
+  const secret = 'sensitive-database-detail';
+  const originalQuery = prisma.$queryRaw;
+  const originalLog = console.error;
+  const logs = [];
+  console.error = (...args) => logs.push(args);
+  prisma.$queryRaw = async () => { throw new Error(secret); };
+  try {
+    for (const method of ['getHealthWithDatabase', 'getHealthDatabase', 'getReady']) {
+      const res = response();
+      await HealthController[method]({}, res);
+      assert.equal(res.statusCode, 503);
+      assert.equal(JSON.stringify(res.body).includes(secret), false);
+    }
+    const res = response();
+    errorMiddleware(new Error(secret), {}, res, () => {});
+    assert.equal(res.statusCode, 500);
+    assert.equal(JSON.stringify(res.body).includes(secret), false);
+    const invalid = response();
+    errorMiddleware(Object.assign(new Error(secret), { type: 'entity.parse.failed' }), {}, invalid, () => {});
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(JSON.stringify(invalid.body).includes(secret), false);
+    assert.equal(JSON.stringify(logs).includes(secret), false);
+  } finally {
+    prisma.$queryRaw = originalQuery;
+    console.error = originalLog;
+    await prisma.$disconnect();
+  }
+});
+
+test('production requires a strong JWT secret and sets a secure session cookie', () => {
+  const missingSecret = spawnSync(process.execPath, ['-e',
+    "require('./dist/register-paths'); require('./dist/utils/auth');"
+  ], { cwd: process.cwd(), env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: '' } });
+  assert.notEqual(missingSecret.status, 0);
+
+  const cookie = spawnSync(process.execPath, ['-e', `
+    require('./dist/register-paths');
+    const { AuthController } = require('./dist/controllers/auth.controller');
+    const { AuthService } = require('./dist/services/auth.service');
+    AuthService.login = async () => ({ token: 'test-token', user: {}, expiresAt: new Date() });
+    const res = {
+      cookie(name, value, options) {
+        if (name !== 'unissential_session' || !options.httpOnly || !options.secure ||
+            options.sameSite !== 'lax' || options.path !== '/api') process.exitCode = 1;
+      },
+      status() { return this; },
+      json() { return this; },
+    };
+    AuthController.login({ body: {} }, res).catch(() => { process.exitCode = 1; });
+  `], { cwd: process.cwd(), env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'test-only-secret-with-at-least-32-characters' } });
+  assert.equal(cookie.status, 0);
+});

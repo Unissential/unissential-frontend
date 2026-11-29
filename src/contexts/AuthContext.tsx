@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { UserDTO } from '@/types/api';
 import { authService } from '@/services/api/auth.service';
 
@@ -11,7 +11,7 @@ interface AuthContextType {
   error: string | null;
   signup: (email: string, password: string, name: string, university: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   verifyEmail: (token: string) => Promise<UserDTO>;
   updateUser: (user: UserDTO) => void;
   clearError: () => void;
@@ -24,29 +24,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Initialize auth state from localStorage on mount
   useEffect(() => {
-    const storedUser = localStorage.getItem('current_user');
-    const token = localStorage.getItem('auth_token');
-
-    if (storedUser && token) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch {
-        localStorage.removeItem('current_user');
-        localStorage.removeItem('auth_token');
-      }
-    }
-
-    setIsLoading(false);
+    let active = true;
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('current_user');
+    authService.getCurrentUser()
+      .then((currentUser) => { if (active) setUser(currentUser); })
+      .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : 'Failed to restore session'); })
+      .finally(() => { if (active) setIsLoading(false); });
+    const expire = () => setUser(null);
+    window.addEventListener('session-expired', expire);
+    return () => { active = false; window.removeEventListener('session-expired', expire); };
   }, []);
 
   const signup = async (email: string, password: string, name: string, university: string) => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await authService.signup(email, password, name, university);
-      setUser(response.user);
+      await authService.signup(email, password, name, university);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Signup failed';
       setError(message);
@@ -71,18 +67,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const logout = () => {
-    authService.logout();
+  const logout = async () => {
+    await authService.logout();
     setUser(null);
     setError(null);
   };
 
-  const verifyEmail = async (token: string): Promise<UserDTO> => {
+  const verifyEmail = useCallback(async (token: string): Promise<UserDTO> => {
     setIsLoading(true);
     setError(null);
     try {
       const verifiedUser = await authService.verifyEmail(token);
-      setUser(verifiedUser);
+      setUser((current) => current?.id === verifiedUser.id ? verifiedUser : current);
       return verifiedUser;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Email verification failed';
@@ -91,11 +87,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   const updateUser = (updatedUser: UserDTO) => {
     setUser(updatedUser);
-    localStorage.setItem('current_user', JSON.stringify(updatedUser));
   };
 
   const clearError = () => setError(null);
@@ -105,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         isLoading,
-        isAuthenticated: !!user,
+        isAuthenticated: !!user?.isVerified,
         error,
         signup,
         login,

@@ -2,6 +2,7 @@ import bcryptjs from 'bcryptjs';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { JWTPayload } from '@/types';
+import { logSafeError } from '@/utils/safe-errors';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRE = process.env.JWT_EXPIRE || '7d';
@@ -36,7 +37,7 @@ export async function comparePassword(password: string, hash: string): Promise<b
   try {
     return await bcryptjs.compare(password, hash);
   } catch (error) {
-    console.error('Password comparison error:', error);
+    logSafeError('password comparison', error);
     return false;
   }
 }
@@ -52,6 +53,7 @@ export function generateToken(payload: JWTPayload): string {
 
   return jwt.sign(payload, JWT_SECRET, {
     expiresIn: JWT_EXPIRE,
+    algorithm: 'HS256',
     issuer: 'unissential-backend',
     subject: payload.userId,
   } as SignOptions);
@@ -68,8 +70,19 @@ export function verifyToken(token: string): JWTPayload {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET, {
+      algorithms: ['HS256'],
       issuer: 'unissential-backend',
     });
+    if (
+      typeof decoded === 'string' ||
+      typeof decoded.userId !== 'string' ||
+      typeof decoded.email !== 'string' ||
+      typeof decoded.sessionId !== 'string' ||
+      typeof decoded.exp !== 'number' ||
+      decoded.sub !== decoded.userId
+    ) {
+      throw new Error('Invalid token claims');
+    }
     return decoded as JWTPayload;
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {

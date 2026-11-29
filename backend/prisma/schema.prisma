@@ -20,6 +20,7 @@ model User {
   isVerified          Boolean   @default(false)
   verificationToken   String?   @unique
   verificationExpires DateTime?
+  verificationSentAt  DateTime?
   profilePicture      String?
   bio                 String?
   createdAt           DateTime  @default(now())
@@ -34,8 +35,20 @@ model User {
   sentMessages        Message[] @relation("sender")
   conversations       ConversationParticipant[]
   notifications       Notification[]
+  sessions            AuthSession[]
 
   @@index([email])
+}
+
+model AuthSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // Leasing Listing model

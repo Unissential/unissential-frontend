@@ -8,9 +8,7 @@ if (process.env.NODE_ENV === 'production') {
   // Avoid instantiating multiple times in development
   const globalForPrisma = global as unknown as { prisma: PrismaClient };
   if (!globalForPrisma.prisma) {
-    globalForPrisma.prisma = new PrismaClient({
-      log: ['query', 'warn', 'error'],
-    });
+    globalForPrisma.prisma = new PrismaClient();
   }
   prisma = globalForPrisma.prisma;
 }

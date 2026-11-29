@@ -31,6 +31,7 @@ export interface AuthResponse {
 export interface JWTPayload {
   userId: string;
   email: string;
+  sessionId: string;
   iat?: number;
   exp?: number;
 }
@@ -56,7 +57,7 @@ export interface ListingDTO {
   isAvailable: boolean;
   petFriendly: boolean;
   views: number;
-  owner: UserDTO;
+  owner: Omit<UserDTO, 'email'>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -127,7 +128,7 @@ export interface RoommateProfileDTO {
   smoking: boolean;
   partying: boolean;
   bio?: string;
-  user: UserDTO;
+  user: Omit<UserDTO, 'email'>;
   createdAt: Date;
   updatedAt: Date;
 }

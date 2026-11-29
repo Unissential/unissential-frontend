@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { authMiddleware, asyncHandler, validateRequest } from '@/middleware';
+import { authMiddleware, sessionMiddleware, asyncHandler, validateRequest } from '@/middleware';
+import { rateLimit } from 'express-rate-limit';
 import { AuthController } from '@/controllers/auth.controller';
 import { ListingController } from '@/controllers/listing.controller';
 import { MarketplaceController } from '@/controllers/marketplace.controller';
@@ -9,6 +10,8 @@ import {
   signupSchema,
   loginSchema,
   verifyEmailSchema,
+  resendVerificationSchema,
+  updateProfileSchema,
   createListingSchema,
   updateListingSchema,
   createMarketplaceProductSchema,
@@ -22,12 +25,20 @@ const router = Router();
 // ==================== AUTH ROUTES ====================
 const authRouter = Router();
 
-authRouter.post('/signup', validateRequest(signupSchema), asyncHandler(AuthController.signup));
-authRouter.post('/login', validateRequest(loginSchema), asyncHandler(AuthController.login));
-authRouter.post('/verify-email', validateRequest(verifyEmailSchema), asyncHandler(AuthController.verifyEmail));
-authRouter.post('/resend-verification', asyncHandler(AuthController.resendVerification));
-authRouter.get('/me', authMiddleware, asyncHandler(AuthController.getMe));
-authRouter.put('/profile', authMiddleware, asyncHandler(AuthController.updateProfile));
+const authRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many authentication requests. Please try again later.' },
+});
+authRouter.post('/signup', authRateLimit, validateRequest(signupSchema), asyncHandler(AuthController.signup));
+authRouter.post('/login', authRateLimit, validateRequest(loginSchema), asyncHandler(AuthController.login));
+authRouter.post('/verify-email', authRateLimit, validateRequest(verifyEmailSchema), asyncHandler(AuthController.verifyEmail));
+authRouter.post('/resend-verification', authRateLimit, validateRequest(resendVerificationSchema), asyncHandler(AuthController.resendVerification));
+authRouter.get('/me', sessionMiddleware, asyncHandler(AuthController.getMe));
+authRouter.post('/logout', sessionMiddleware, asyncHandler(AuthController.logout));
+authRouter.put('/profile', authMiddleware, validateRequest(updateProfileSchema), asyncHandler(AuthController.updateProfile));
 
 router.use('/auth', authRouter);
 

@@ -21,33 +21,33 @@ export interface ApiResponse<T> {
   data?: T;
   pagination?: Pagination;
   error?: string;
+  status?: number;
 }
 
 export async function apiCall<T>(endpoint: string, options?: RequestInit): Promise<ApiResponse<T>> {
   try {
     const url = `${API_BASE_URL}${endpoint}`;
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
-
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...((options?.headers as Record<string, string>) || {}),
     };
 
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
     const response = await fetch(url, {
       ...options,
+      credentials: 'include',
       headers,
     });
 
     const body = await response.json();
 
     if (!response.ok) {
+      if (response.status === 401 && typeof window !== 'undefined' && !endpoint.startsWith('/auth/')) {
+        window.dispatchEvent(new Event('session-expired'));
+      }
       return {
         success: false,
         error: body.error || 'An error occurred',
+        status: response.status,
       };
     }
 
@@ -63,10 +63,4 @@ export async function apiCall<T>(endpoint: string, options?: RequestInit): Promi
       error: error instanceof Error ? error.message : 'An error occurred',
     };
   }
-}
-
-export function getAuthHeader(): { Authorization: string } | {} {
-  if (typeof window === 'undefined') return {};
-  const token = localStorage.getItem('auth_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
 }

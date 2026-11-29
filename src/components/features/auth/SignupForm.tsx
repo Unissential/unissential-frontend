@@ -40,7 +40,7 @@ export function SignupForm() {
 
     try {
       // Extract university from email domain for now (could be improved with a select)
-      const emailDomain = data.email.split('@')[1].replace('.edu', '').toUpperCase();
+      const emailDomain = data.email.trim().split('@')[1].toUpperCase();
 
       await signup(data.email, data.password, data.fullName, emailDomain);
 
@@ -48,7 +48,7 @@ export function SignupForm() {
       setVerificationEmail(data.email);
       setVerificationName(data.fullName);
       setIsWaitingVerification(true);
-      addToast('Check your email to verify your account', 'success');
+      addToast('If verification is needed, check your email for a link', 'success');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create account';
       setError(message);
@@ -62,7 +62,7 @@ export function SignupForm() {
     return (
       <AuthCard
         title="Check Your Email"
-        description="We sent a verification link to verify your account"
+        description="If verification is needed, we will send a link"
       >
         <VerificationPending email={verificationEmail} fullName={verificationName} />
       </AuthCard>

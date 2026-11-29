@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '@/config/database';
+import { logSafeError } from '@/utils/safe-errors';
 
 /**
  * Health Check Controller
@@ -19,10 +20,11 @@ export class HealthController {
         environment: process.env.NODE_ENV || 'development',
       });
     } catch (error) {
+      logSafeError('health check', error);
       res.status(503).json({
         status: 'unhealthy',
         message: 'API health check failed',
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: 'Health check failed',
       });
     }
   }
@@ -71,29 +73,30 @@ export class HealthController {
 
       // Check Prisma client
       const prismaStart = Date.now();
-      const userCount = await prisma.user.count();
+      await prisma.user.count();
       const prismaLatency = Date.now() - prismaStart;
 
       healthCheck.checks.prisma = {
         status: 'ok',
-        message: `Prisma client working (${userCount} users in database, query in ${prismaLatency}ms)`,
+        message: `Prisma client working (query in ${prismaLatency}ms)`,
       };
 
       res.status(200).json(healthCheck);
     } catch (error) {
+      logSafeError('database health check', error);
       healthCheck.status = 'unhealthy';
 
       if (healthCheck.checks.database.status === 'pending') {
         healthCheck.checks.database = {
           status: 'error',
-          message: error instanceof Error ? error.message : 'Database connection failed',
+          message: 'Database connection failed',
         };
       }
 
       if (healthCheck.checks.prisma.status === 'pending') {
         healthCheck.checks.prisma = {
           status: 'error',
-          message: error instanceof Error ? error.message : 'Prisma connection failed',
+          message: 'Prisma connection failed',
         };
       }
 
@@ -116,10 +119,11 @@ export class HealthController {
         message: 'Database connection successful',
       });
     } catch (error) {
+      logSafeError('database health check', error);
       res.status(503).json({
         status: 'unhealthy',
         database: 'disconnected',
-        error: error instanceof Error ? error.message : 'Database connection failed',
+        error: 'Database connection failed',
       });
     }
   }
@@ -138,9 +142,10 @@ export class HealthController {
         message: 'Service is ready to accept traffic',
       });
     } catch (error) {
+      logSafeError('readiness check', error);
       res.status(503).json({
         ready: false,
-        error: error instanceof Error ? error.message : 'Service not ready',
+        error: 'Service not ready',
       });
     }
   }
@@ -156,9 +161,10 @@ export class HealthController {
         message: 'Service is alive',
       });
     } catch (error) {
+      logSafeError('liveness check', error);
       res.status(503).json({
         alive: false,
-        error: error instanceof Error ? error.message : 'Service is not alive',
+        error: 'Service is not alive',
       });
     }
   }
