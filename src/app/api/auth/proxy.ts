@@ -7,7 +7,10 @@ export async function forwardAuth(request: NextRequest, endpoint: string) {
   }
   const apiUrl = process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL;
   if (!apiUrl) {
-    return NextResponse.json({ success: false, error: 'Authentication service is not configured' }, { status: 503 });
+    return NextResponse.json(
+      { success: false, error: 'Authentication service is not configured' },
+      { status: 503 }
+    );
   }
   try {
     const body = await request.text();
@@ -24,6 +27,9 @@ export async function forwardAuth(request: NextRequest, endpoint: string) {
     });
   } catch (error) {
     console.error('Authentication proxy request failed');
-    return NextResponse.json({ success: false, error: 'Authentication service unavailable' }, { status: 502 });
+    return NextResponse.json(
+      { success: false, error: 'Authentication service unavailable' },
+      { status: 502 }
+    );
   }
 }
