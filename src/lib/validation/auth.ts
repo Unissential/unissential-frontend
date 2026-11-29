@@ -31,7 +31,10 @@ const passwordSchema = z
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
   .regex(/[0-9]/, 'Password must contain at least one number')
   .regex(/[!@#$%^&*]/, 'Password must contain at least one special character (!@#$%^&*)')
-  .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must be at most 72 bytes');
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= 72,
+    'Password must be at most 72 bytes'
+  );
 
 /**
  * Signup form validation schema
@@ -59,8 +62,13 @@ export const signupSchema = z
  */
 export const loginSchema = z.object({
   email: eduEmailSchema,
-  password: z.string().min(1, 'Password is required')
-    .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must be at most 72 bytes'),
+  password: z
+    .string()
+    .min(1, 'Password is required')
+    .refine(
+      (value) => new TextEncoder().encode(value).length <= 72,
+      'Password must be at most 72 bytes'
+    ),
   rememberMe: z.boolean().default(false),
 });
 

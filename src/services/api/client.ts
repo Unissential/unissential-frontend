@@ -41,7 +41,11 @@ export async function apiCall<T>(endpoint: string, options?: RequestInit): Promi
     const body = await response.json();
 
     if (!response.ok) {
-      if (response.status === 401 && typeof window !== 'undefined' && !endpoint.startsWith('/auth/')) {
+      if (
+        response.status === 401 &&
+        typeof window !== 'undefined' &&
+        !endpoint.startsWith('/auth/')
+      ) {
         window.dispatchEvent(new Event('session-expired'));
       }
       return {

@@ -33,7 +33,13 @@ export default function SettingsPage() {
 
   const [isSaving, setIsSaving] = useState(false);
   useEffect(() => {
-    if (user) setProfileData({ name: user.name, email: user.email, university: user.university, bio: user.bio || '' });
+    if (user)
+      setProfileData({
+        name: user.name,
+        email: user.email,
+        university: user.university,
+        bio: user.bio || '',
+      });
   }, [user]);
 
   const handleSave = async () => {

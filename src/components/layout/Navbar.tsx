@@ -79,12 +79,20 @@ export const Navbar = () => {
             {/* Desktop CTA Buttons */}
             <div className="hidden md:flex items-center gap-3">
               <motion.div whileHover={{ scale: 1.05 }}>
-                <PremiumButton variant="outline" size="md" onClick={() => router.push(isAuthenticated ? '/dashboard' : '/login')}>
+                <PremiumButton
+                  variant="outline"
+                  size="md"
+                  onClick={() => router.push(isAuthenticated ? '/dashboard' : '/login')}
+                >
                   {isAuthenticated ? 'Dashboard' : 'Login'}
                 </PremiumButton>
               </motion.div>
               <motion.div whileHover={{ scale: 1.05 }}>
-                <PremiumButton variant="primary" size="md" onClick={() => isAuthenticated ? void handleLogout() : router.push('/signup')}>
+                <PremiumButton
+                  variant="primary"
+                  size="md"
+                  onClick={() => (isAuthenticated ? void handleLogout() : router.push('/signup'))}
+                >
                   {isAuthenticated ? 'Logout' : 'Sign Up'}
                 </PremiumButton>
               </motion.div>
