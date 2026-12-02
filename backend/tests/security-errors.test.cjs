@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { spawnSync } = require('node:child_process');
 const { Prisma } = require('@prisma/client');
+const { z } = require('zod');
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-only-secret-with-at-least-32-characters';
@@ -11,7 +12,7 @@ const { RoommateController } = require('../dist/controllers/roommate.controller'
 const { ListingService } = require('../dist/services/listing.service');
 const { RoommateService } = require('../dist/services/roommate.service');
 const { HealthController } = require('../dist/controllers/health.controller');
-const { errorMiddleware } = require('../dist/middleware');
+const { errorMiddleware, validateRequest } = require('../dist/middleware');
 const prisma = require('../dist/config/database').default;
 
 function response() {
@@ -20,6 +21,21 @@ function response() {
     json(body) { this.body = body; return this; },
   };
 }
+
+test('validation preserves client errors and forwards unexpected exceptions', () => {
+  const res = response();
+  validateRequest(z.object({ name: z.string() }))({ body: { name: 7 } }, res, () => {
+    assert.fail('Invalid input must not reach the handler');
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, 'Validation failed');
+  assert.equal(res.body.details[0].field, 'name');
+
+  const failure = new Error('unexpected validation failure');
+  let forwarded;
+  validateRequest({ parse() { throw failure; } })({ body: {} }, response(), (error) => { forwarded = error; });
+  assert.equal(forwarded, failure);
+});
 
 test('listing and roommate failures hide sensitive database details', async () => {
   const operations = [

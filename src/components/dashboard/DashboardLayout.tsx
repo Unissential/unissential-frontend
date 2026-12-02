@@ -16,7 +16,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <div className="min-h-screen bg-neutral-50">
       {/* Navigation */}
-      <DashboardNavbar onMenuClick={toggleSidebar} unreadCount={unreadCount} />
+      <DashboardNavbar
+        onMenuClick={toggleSidebar}
+        sidebarOpen={sidebarOpen}
+        unreadCount={unreadCount}
+      />
 
       {/* Sidebar + Content */}
       <div className="flex">

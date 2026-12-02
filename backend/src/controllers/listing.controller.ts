@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '@/middleware';
 import { ListingService } from '@/services/listing.service';
-import { CreateListingPayload } from '@/validations';
+import { CreateListingPayload, UpdateListingPayload } from '@/validations';
 import { respondToServiceError } from '@/utils/safe-errors';
 import { getPagination } from '@/utils/pagination';
 
@@ -73,7 +73,7 @@ export class ListingController {
         });
       }
 
-      const payload = req.body as any;
+      const payload = req.body as CreateListingPayload;
       const listing = await ListingService.createListing(req.userId, payload);
 
       res.status(201).json({
@@ -99,7 +99,7 @@ export class ListingController {
       }
 
       const { id } = req.params;
-      const payload = req.body as any;
+      const payload = req.body as UpdateListingPayload;
       const listing = await ListingService.updateListing(id, req.userId, payload);
 
       res.status(200).json({

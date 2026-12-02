@@ -1,6 +1,15 @@
 import prisma from '@/config/database';
+import { Listing, Prisma, User } from '@prisma/client';
 import { ListingDTO, CreateListingPayload } from '@/types';
 import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+
+type ListingWithOwner = Listing & {
+  owner: Pick<User, 'id' | 'name' | 'university' | 'isVerified' | 'profilePicture' | 'bio' | 'createdAt' | 'updatedAt'>;
+};
+type ListingInput = Omit<CreateListingPayload, 'availableFrom' | 'availableTo'> & {
+  availableFrom?: Date | string;
+  availableTo?: Date | string;
+};
 
 export class ListingService {
   /**
@@ -26,7 +35,7 @@ export class ListingService {
   ) {
     const { skip, take } = calculatePagination(page, limit);
 
-    const where: any = {};
+    const where: Prisma.ListingWhereInput = {};
 
     // Search in title and description
     if (filters?.search) {
@@ -48,9 +57,10 @@ export class ListingService {
 
     // Price range filter
     if (filters?.minPrice !== undefined || filters?.maxPrice !== undefined) {
-      where.price = {};
-      if (filters?.minPrice !== undefined) where.price.gte = filters.minPrice;
-      if (filters?.maxPrice !== undefined) where.price.lte = filters.maxPrice;
+      const price: Prisma.FloatFilter = {};
+      if (filters?.minPrice !== undefined) price.gte = filters.minPrice;
+      if (filters?.maxPrice !== undefined) price.lte = filters.maxPrice;
+      where.price = price;
     }
 
     // Bedrooms filter
@@ -84,7 +94,7 @@ export class ListingService {
     }
 
     // Determine sort order
-    const orderBy: any = {};
+    const orderBy: Prisma.ListingOrderByWithRelationInput = {};
     switch (sort) {
       case 'price-asc':
         orderBy.price = 'asc';
@@ -110,7 +120,7 @@ export class ListingService {
 
     // Increment views for each listing
     await Promise.all(
-      listings.map((l: any) =>
+      listings.map((l) =>
         prisma.listing.update({
           where: { id: l.id },
           data: { views: { increment: 1 } },
@@ -119,7 +129,7 @@ export class ListingService {
     );
 
     return formatPaginatedResponse(
-      listings.map((l: any) => this.formatListingDTO(l)),
+      listings.map((l) => this.formatListingDTO(l)),
       page,
       limit,
       total
@@ -151,9 +161,9 @@ export class ListingService {
   /**
    * Create new listing
    */
-  static async createListing(userId: string, payload: CreateListingPayload): Promise<ListingDTO> {
+  static async createListing(userId: string, payload: ListingInput): Promise<ListingDTO> {
     // Convert datetime strings to Date objects if needed
-    const data: any = { ...payload, ownerId: userId };
+    const data = { ...payload, ownerId: userId };
     if (data.availableFrom && typeof data.availableFrom === 'string') {
       data.availableFrom = new Date(data.availableFrom);
     }
@@ -175,7 +185,7 @@ export class ListingService {
   static async updateListing(
     id: string,
     userId: string,
-    payload: Partial<CreateListingPayload>
+    payload: Partial<ListingInput>
   ): Promise<ListingDTO> {
     // Verify ownership
     const listing = await prisma.listing.findUnique({
@@ -191,7 +201,7 @@ export class ListingService {
     }
 
     // Convert datetime strings if needed
-    const data: any = { ...payload };
+    const data = { ...payload };
     if (data.availableFrom && typeof data.availableFrom === 'string') {
       data.availableFrom = new Date(data.availableFrom);
     }
@@ -248,7 +258,7 @@ export class ListingService {
     ]);
 
     return formatPaginatedResponse(
-      listings.map((l: any) => this.formatListingDTO(l)),
+      listings.map((l) => this.formatListingDTO(l)),
       page,
       limit,
       total
@@ -284,7 +294,7 @@ export class ListingService {
   /**
    * Format listing DTO with all fields
    */
-  private static formatListingDTO(listing: any): ListingDTO {
+  static formatListingDTO(listing: ListingWithOwner): ListingDTO {
     return {
       id: listing.id,
       title: listing.title,

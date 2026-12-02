@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router } from 'express';
 import { authMiddleware, sessionMiddleware, asyncHandler, validateRequest } from '@/middleware';
 import { rateLimit } from 'express-rate-limit';
 import { AuthController } from '@/controllers/auth.controller';
@@ -6,6 +6,7 @@ import { ListingController } from '@/controllers/listing.controller';
 import { MarketplaceController } from '@/controllers/marketplace.controller';
 import { RoommateController } from '@/controllers/roommate.controller';
 import { HealthController } from '@/controllers/health.controller';
+import { savedResourceHandlers } from '@/controllers/saved-resource.controller';
 import {
   signupSchema,
   loginSchema,
@@ -44,9 +45,14 @@ router.use('/auth', authRouter);
 
 // ==================== LISTING ROUTES ====================
 const listingRouter = Router();
+const savedListings = savedResourceHandlers('listing');
 
 listingRouter.get('/', asyncHandler(ListingController.getAll));
 listingRouter.get('/user/:userId', asyncHandler(ListingController.getUserListings));
+listingRouter.get('/saved', authMiddleware, asyncHandler(savedListings.list));
+listingRouter.get('/:id/saved', authMiddleware, asyncHandler(savedListings.isSaved));
+listingRouter.post('/:id/save', authMiddleware, asyncHandler(savedListings.save));
+listingRouter.delete('/:id/save', authMiddleware, asyncHandler(savedListings.unsave));
 listingRouter.get('/:id', asyncHandler(ListingController.getById));
 listingRouter.post('/', authMiddleware, validateRequest(createListingSchema), asyncHandler(ListingController.create));
 listingRouter.put('/:id', authMiddleware, validateRequest(updateListingSchema), asyncHandler(ListingController.update));
@@ -83,9 +89,14 @@ router.use('/marketplace', marketplaceRouter);
 
 // ==================== ROOMMATE ROUTES ====================
 const roommateRouter = Router();
+const savedRoommates = savedResourceHandlers('roommate');
 
 roommateRouter.get('/', asyncHandler(RoommateController.getAll));
 roommateRouter.get('/compatible', authMiddleware, asyncHandler(RoommateController.findCompatible));
+roommateRouter.get('/saved', authMiddleware, asyncHandler(savedRoommates.list));
+roommateRouter.get('/:id/saved', authMiddleware, asyncHandler(savedRoommates.isSaved));
+roommateRouter.post('/:id/save', authMiddleware, asyncHandler(savedRoommates.save));
+roommateRouter.delete('/:id/save', authMiddleware, asyncHandler(savedRoommates.unsave));
 roommateRouter.get('/:id', asyncHandler(RoommateController.getById));
 roommateRouter.post('/', authMiddleware, validateRequest(createRoommateProfileSchema), asyncHandler(RoommateController.create));
 roommateRouter.put('/', authMiddleware, validateRequest(updateRoommateProfileSchema), asyncHandler(RoommateController.update));

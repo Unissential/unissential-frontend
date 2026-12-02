@@ -233,18 +233,9 @@ export class MarketplaceService {
    * Save product
    */
   static async saveProduct(userId: string, productId: string): Promise<void> {
-    await prisma.savedProduct.upsert({
-      where: {
-        userId_productId: {
-          userId,
-          productId,
-        },
-      },
-      update: {},
-      create: {
-        userId,
-        productId,
-      },
+    await prisma.savedProduct.createMany({
+      data: { userId, productId },
+      skipDuplicates: true,
     });
   }
 

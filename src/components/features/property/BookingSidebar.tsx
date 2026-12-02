@@ -4,13 +4,20 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Heart, Share2, MessageCircle, Download, X } from 'lucide-react';
 import { PropertyDetail } from '@/types/property';
+import { useSavedResource } from '@/hooks/useSavedResource';
 
 interface BookingSidebarProps {
   property: PropertyDetail;
+  saveEnabled: boolean;
 }
 
-export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property }) => {
-  const [isFavorite, setIsFavorite] = useState(property.isFavorite || false);
+export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property, saveEnabled }) => {
+  const {
+    isSaved: isFavorite,
+    isLoading: saving,
+    error: saveError,
+    toggle,
+  } = useSavedResource('listing', property.id, saveEnabled);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [contactForm, setContactForm] = useState({
@@ -72,7 +79,10 @@ export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property }) => {
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => setIsFavorite(!isFavorite)}
+          onClick={toggle}
+          disabled={saving || !saveEnabled}
+          aria-label={isFavorite ? 'Unsave listing' : 'Save listing'}
+          aria-pressed={isFavorite}
           className={`p-3 rounded-lg border transition-all flex items-center justify-center gap-2 ${
             isFavorite
               ? 'bg-red-50 border-red-200 text-red-600'
@@ -92,6 +102,11 @@ export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property }) => {
           <span className="text-sm font-medium">Share</span>
         </motion.button>
       </div>
+      {saveError && (
+        <p role="alert" className="text-sm text-red-600">
+          {saveError}
+        </p>
+      )}
 
       {/* Key Info */}
       <div className="space-y-3 pt-4 border-t border-neutral-200">

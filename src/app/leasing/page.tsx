@@ -6,15 +6,13 @@ import { Container } from '@/components/ui';
 import { ListingCard } from '@/components/features/leasing/ListingCard';
 import { SearchSection } from '@/components/features/leasing/SearchSection';
 import { listingService } from '@/services/api/listing.service';
-import { useToast } from '@/contexts/ToastContext';
 import { Loader } from 'lucide-react';
 import { FilterOptions } from '@/types/listing';
-import { mockListings } from '@/data/mockMarketplace';
 
 export default function LeasingPage() {
-  const { addToast } = useToast();
   const [listings, setListings] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterOptions & { search?: string }>({
     sort: 'newest',
   });
@@ -25,15 +23,13 @@ export default function LeasingPage() {
   useEffect(() => {
     const loadListings = async () => {
       setIsLoading(true);
+      setError(null);
       try {
         const response = await listingService.getAllListings(currentPage, 12, filters);
         setListings(response.data);
         setTotalPages(response.pagination.pages);
       } catch (error) {
-        console.error('Failed to load listings from API, using mock data:', error);
-        // Fallback to mock data
-        setListings(mockListings as any);
-        setTotalPages(1);
+        setError(error instanceof Error ? error.message : 'Failed to load listings');
       } finally {
         setIsLoading(false);
       }
@@ -59,6 +55,10 @@ export default function LeasingPage() {
               <p className="text-gray-600">Loading listings...</p>
             </div>
           </div>
+        ) : error ? (
+          <p role="alert" className="text-red-600">
+            {error}
+          </p>
         ) : listings.length > 0 ? (
           <motion.div
             initial={{ opacity: 0 }}

@@ -6,9 +6,8 @@ import { Loader, Plus, Heart } from 'lucide-react';
 import { Container } from '@/components/ui';
 import { roommateService } from '@/services/api/roommate.service';
 import { RoommateProfileDTO } from '@/types/api';
-import { useToast } from '@/contexts/ToastContext';
+import { useSavedResource } from '@/hooks/useSavedResource';
 import Link from 'next/link';
-import { mockRoommates } from '@/data/mockMarketplace';
 
 interface Filters {
   searchQuery: string;
@@ -34,10 +33,33 @@ const item = {
 const universities = ['MIT', 'Harvard', 'Stanford', 'UCB', 'UCLA', 'UT Austin', 'Other'];
 const sleepSchedules = ['Early Bird', 'Night Owl', 'Flexible'];
 
+function RoommateSaveButton({ profile }: { profile: RoommateProfileDTO }) {
+  const { isSaved, isLoading, error, toggle } = useSavedResource('roommate', profile.id);
+  const name = profile.user.name;
+  return (
+    <div>
+      <button
+        onClick={() => void toggle()}
+        disabled={isLoading}
+        aria-label={isSaved ? `Unsave ${name}` : `Save ${name}`}
+        aria-pressed={isSaved}
+        className="p-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors"
+      >
+        <Heart className="w-5 h-5 text-gray-600" fill={isSaved ? 'currentColor' : 'none'} />
+      </button>
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function RoommatesPage() {
-  const { addToast } = useToast();
   const [profiles, setProfiles] = useState<RoommateProfileDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState<Filters>({
     searchQuery: '',
@@ -50,6 +72,7 @@ export default function RoommatesPage() {
   useEffect(() => {
     const loadProfiles = async () => {
       setIsLoading(true);
+      setError(null);
       try {
         const response = await roommateService.getAllProfiles(currentPage, 12, {
           search: filters.searchQuery,
@@ -60,9 +83,7 @@ export default function RoommatesPage() {
         });
         setProfiles(response.data);
       } catch (error) {
-        console.error('Failed to load profiles from API, using mock data:', error);
-        // Fallback to mock data
-        setProfiles(mockRoommates as unknown as RoommateProfileDTO[]);
+        setError(error instanceof Error ? error.message : 'Failed to load profiles');
       } finally {
         setIsLoading(false);
       }
@@ -193,6 +214,10 @@ export default function RoommatesPage() {
               <p className="text-gray-600">Loading profiles...</p>
             </div>
           </div>
+        ) : error ? (
+          <p role="alert" className="text-red-600">
+            {error}
+          </p>
         ) : profiles.length > 0 ? (
           <motion.div
             variants={container}
@@ -209,21 +234,19 @@ export default function RoommatesPage() {
                 <div className="aspect-video bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
                   <div className="w-24 h-24 rounded-full bg-white bg-opacity-20 flex items-center justify-center">
                     <span className="text-4xl font-bold text-white">
-                      {profile.name?.charAt(0).toUpperCase()}
+                      {profile.user.name.charAt(0).toUpperCase()}
                     </span>
                   </div>
                 </div>
                 <div className="p-4">
-                  <h3 className="text-lg font-bold text-gray-900 mb-1">{profile.name}</h3>
+                  <h3 className="text-lg font-bold text-gray-900 mb-1">{profile.user.name}</h3>
                   <p className="text-sm text-gray-600 mb-3">{profile.university}</p>
                   <p className="text-sm text-gray-700 line-clamp-2 mb-4">{profile.bio}</p>
                   <div className="flex items-center justify-between">
                     <span className="text-lg font-semibold text-gray-900">
                       ${profile.budget}/mo
                     </span>
-                    <button className="p-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors">
-                      <Heart className="w-5 h-5 text-gray-600" />
-                    </button>
+                    <RoommateSaveButton profile={profile} />
                   </div>
                   <Link
                     href={`/roommates/${profile.id}`}

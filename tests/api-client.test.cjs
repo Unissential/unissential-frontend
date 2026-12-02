@@ -27,6 +27,26 @@ listingModule._compile(ts.transpileModule(listingSource, {
 }).outputText, listingPath);
 const { listingService } = listingModule.exports;
 
+const roommatePath = path.join(__dirname, '..', 'src', 'services', 'api', 'roommate.service.ts');
+const roommateModule = new Module(roommatePath, module);
+roommateModule.filename = roommatePath;
+roommateModule.paths = Module._nodeModulePaths(path.dirname(roommatePath));
+roommateModule.require = (id) => id === './client' ? clientModule.exports : require(id);
+roommateModule._compile(ts.transpileModule(fs.readFileSync(roommatePath, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, roommatePath);
+const { roommateService } = roommateModule.exports;
+
+const savedPath = path.join(__dirname, '..', 'src', 'services', 'api', 'saved-resource.service.ts');
+const savedModule = new Module(savedPath, module);
+savedModule.filename = savedPath;
+savedModule.paths = Module._nodeModulePaths(path.dirname(savedPath));
+savedModule.require = (id) => id === './client' ? clientModule.exports : require(id);
+savedModule._compile(ts.transpileModule(fs.readFileSync(savedPath, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, savedPath);
+const { savedListingService, savedRoommateService } = savedModule.exports;
+
 test('apiCall preserves Express pagination metadata', async (t) => {
   const originalFetch = global.fetch;
   t.after(() => {
@@ -71,4 +91,49 @@ test('listing service preserves listing data and pagination for dashboard and li
 
   global.fetch = async () => ({ ok: true, json: async () => ({ success: true, data }) });
   await assert.rejects(listingService.getUserListings('user-1'), /Invalid listing response/);
+});
+
+test('roommate discovery preserves API pagination and rejects malformed responses', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  const data = [{ id: 'roommate-1' }];
+  const pagination = { page: 1, limit: 12, total: 1, pages: 1 };
+  global.fetch = async () => ({ ok: true, json: async () => ({ success: true, data, pagination }) });
+  assert.deepEqual(await roommateService.getAllProfiles(), { data, pagination });
+  global.fetch = async () => ({ ok: true, json: async () => ({ success: true, data }) });
+  await assert.rejects(roommateService.getAllProfiles(), /Invalid roommate response/);
+});
+
+test('saved resource clients preserve pagination and use authenticated API endpoints', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push({ url, method: options.method, credentials: options.credentials });
+    const data = url.includes('/saved?') ? [{ id: 'resource-1' }] : { isSaved: true };
+    return { ok: true, json: async () => ({ success: true, data, pagination: { page: 1, limit: 10, total: 1, pages: 1 } }) };
+  };
+  for (const [service, resource] of [[savedListingService, 'listings'], [savedRoommateService, 'roommates']]) {
+    assert.equal((await service.list()).pagination.total, 1);
+    assert.equal(await service.isSaved('a/b'), true);
+    await service.save('a/b');
+    await service.unsave('a/b');
+    assert.deepEqual(calls.splice(0).map(({ url, method, credentials }) =>
+      [new URL(url).pathname, method || 'GET', credentials]), [
+      [`/api/${resource}/saved`, 'GET', 'include'],
+      [`/api/${resource}/a%2Fb/saved`, 'GET', 'include'],
+      [`/api/${resource}/a%2Fb/save`, 'POST', 'include'],
+      [`/api/${resource}/a%2Fb/save`, 'DELETE', 'include'],
+    ]);
+  }
+});
+
+test('saved resource clients surface API and malformed response failures', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: 'Forbidden' }) });
+  await assert.rejects(savedListingService.save('listing'), /Forbidden/);
+  global.fetch = async () => ({ ok: true, json: async () => ({ success: true, data: {} }) });
+  await assert.rejects(savedRoommateService.isSaved('roommate'), /Invalid saved status response/);
+  await assert.rejects(savedRoommateService.list(), /Invalid saved items response/);
 });

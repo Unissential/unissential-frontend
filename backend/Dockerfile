@@ -30,6 +30,7 @@ RUN adduser --system --uid 1001 nodejs
 # Copy necessary files from builder
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=deps /app/package*.json ./
 

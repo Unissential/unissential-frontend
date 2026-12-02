@@ -13,10 +13,11 @@ import { useState } from 'react';
 
 interface DashboardNavbarProps {
   onMenuClick: () => void;
+  sidebarOpen: boolean;
   unreadCount: number;
 }
 
-export function DashboardNavbar({ onMenuClick, unreadCount }: DashboardNavbarProps) {
+export function DashboardNavbar({ onMenuClick, sidebarOpen, unreadCount }: DashboardNavbarProps) {
   const { user } = useCurrentUser();
   const { logout } = useAuth();
   const { addToast } = useToast();
@@ -46,6 +47,8 @@ export function DashboardNavbar({ onMenuClick, unreadCount }: DashboardNavbarPro
             {/* Menu Button (Mobile) */}
             <button
               onClick={onMenuClick}
+              aria-label="Toggle dashboard menu"
+              aria-expanded={sidebarOpen}
               className="lg:hidden p-2 hover:bg-neutral-100 rounded-lg transition-colors"
             >
               <Menu size={20} className="text-neutral-700" />

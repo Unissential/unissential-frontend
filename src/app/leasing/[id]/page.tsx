@@ -225,7 +225,7 @@ export default function PropertyDetailPage() {
 
           {/* Right Column - Sidebar */}
           <div className="lg:col-span-1">
-            <BookingSidebar property={property} />
+            <BookingSidebar property={property} saveEnabled={!isDemo} />
           </div>
         </div>
 
