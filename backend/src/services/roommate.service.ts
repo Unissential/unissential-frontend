@@ -1,6 +1,11 @@
 import prisma from '@/config/database';
+import { Prisma, RoommateProfile, User } from '@prisma/client';
 import { RoommateProfileDTO, CreateRoommateProfilePayload } from '@/types';
 import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+
+type RoommateWithUser = RoommateProfile & {
+  user: Pick<User, 'id' | 'name' | 'university' | 'isVerified' | 'profilePicture' | 'bio' | 'createdAt' | 'updatedAt'>;
+};
 
 export class RoommateService {
   /**
@@ -19,14 +24,15 @@ export class RoommateService {
   ) {
     const { skip, take } = calculatePagination(page, limit);
 
-    const where: any = {};
+    const where: Prisma.RoommateProfileWhereInput = {};
     if (filters?.university) {
       where.university = { contains: filters.university, mode: 'insensitive' };
     }
     if (filters?.minBudget !== undefined || filters?.maxBudget !== undefined) {
-      where.budget = {};
-      if (filters?.minBudget !== undefined) where.budget.gte = filters.minBudget;
-      if (filters?.maxBudget !== undefined) where.budget.lte = filters.maxBudget;
+      const budget: Prisma.FloatFilter = {};
+      if (filters?.minBudget !== undefined) budget.gte = filters.minBudget;
+      if (filters?.maxBudget !== undefined) budget.lte = filters.maxBudget;
+      where.budget = budget;
     }
     if (filters?.sleepSchedule) {
       where.sleepSchedule = filters.sleepSchedule;
@@ -44,7 +50,7 @@ export class RoommateService {
     ]);
 
     return formatPaginatedResponse(
-      profiles.map((p: any) => this.formatProfileDTO(p)),
+      profiles.map((p) => this.formatProfileDTO(p)),
       page,
       limit,
       total
@@ -209,7 +215,7 @@ export class RoommateService {
     });
 
     return formatPaginatedResponse(
-      compatibleProfiles.map((p: any) => this.formatProfileDTO(p)),
+      compatibleProfiles.map((p) => this.formatProfileDTO(p)),
       page,
       limit,
       total
@@ -219,7 +225,7 @@ export class RoommateService {
   /**
    * Format profile DTO
    */
-  private static formatProfileDTO(profile: any): RoommateProfileDTO {
+  static formatProfileDTO(profile: RoommateWithUser): RoommateProfileDTO {
     return {
       id: profile.id,
       age: profile.age,

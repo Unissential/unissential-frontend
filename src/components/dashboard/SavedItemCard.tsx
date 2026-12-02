@@ -5,21 +5,14 @@ import Link from 'next/link';
 import { Heart, MapPin } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { SavedListing } from '@/types/dashboard';
-import { useState } from 'react';
 
 interface SavedItemCardProps {
   item: SavedListing;
-  onRemove?: (id: string) => void;
+  onRemove?: (item: SavedListing) => void;
+  removing?: boolean;
 }
 
-export function SavedItemCard({ item, onRemove }: SavedItemCardProps) {
-  const [isSaved, setIsSaved] = useState(true);
-
-  const handleRemove = () => {
-    setIsSaved(false);
-    onRemove?.(item.id);
-  };
-
+export function SavedItemCard({ item, onRemove, removing = false }: SavedItemCardProps) {
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'lease':
@@ -57,12 +50,19 @@ export function SavedItemCard({ item, onRemove }: SavedItemCardProps) {
     >
       {/* Image */}
       <div className="relative overflow-hidden bg-neutral-100 aspect-video">
-        <Image
-          src={item.image}
-          alt={item.title}
-          fill
-          className="object-cover group-hover:scale-110 transition-transform duration-300"
-        />
+        {item.image ? (
+          <Image
+            src={item.image}
+            alt={item.title}
+            fill
+            unoptimized
+            className="object-cover group-hover:scale-110 transition-transform duration-300"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-neutral-500">
+            No image
+          </div>
+        )}
         {/* Type Badge */}
         <div
           className={`absolute top-3 left-3 px-3 py-1 rounded-lg text-xs font-semibold ${getTypeColor(item.type)}`}
@@ -72,7 +72,9 @@ export function SavedItemCard({ item, onRemove }: SavedItemCardProps) {
         {/* Save Button */}
         <motion.button
           whileHover={{ scale: 1.1 }}
-          onClick={handleRemove}
+          onClick={() => onRemove?.(item)}
+          disabled={removing}
+          aria-label={`Remove ${item.title} from saved`}
           className="absolute top-3 right-3 p-2 bg-white/90 hover:bg-white rounded-full shadow-md transition-all"
         >
           <Heart size={18} className="text-red-500 fill-red-500" />
@@ -81,7 +83,13 @@ export function SavedItemCard({ item, onRemove }: SavedItemCardProps) {
 
       {/* Content */}
       <div className="p-4">
-        <h3 className="font-semibold text-neutral-900 line-clamp-2 mb-2">{item.title}</h3>
+        <h3 className="font-semibold text-neutral-900 line-clamp-2 mb-2">
+          <Link
+            href={`/${item.type === 'lease' ? 'leasing' : item.type === 'roommate' ? 'roommates' : 'marketplace'}/${item.id}`}
+          >
+            {item.title}
+          </Link>
+        </h3>
 
         {/* Price and Location */}
         <div className="space-y-2 mb-3">
@@ -94,7 +102,7 @@ export function SavedItemCard({ item, onRemove }: SavedItemCardProps) {
         </div>
 
         {/* Saved Date */}
-        <p className="text-xs text-neutral-500">Saved {item.savedAt}</p>
+        {item.savedAt && <p className="text-xs text-neutral-500">Saved {item.savedAt}</p>}
       </div>
     </motion.div>
   );

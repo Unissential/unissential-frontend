@@ -29,7 +29,7 @@ import {
   Gender,
 } from '@/types/roommate';
 import { CompatibilityBadge } from '@/components/features/roommate/CompatibilityBadge';
-import { mockRoommates } from '@/data/mockMarketplace';
+import { useSavedResource } from '@/hooks/useSavedResource';
 
 // Mock user preferences
 const mockUserPreferences = {
@@ -98,9 +98,15 @@ export default function RoommateDetailPage() {
 
   const [roommate, setRoommate] = useState<RoommateProfile | null>(null);
   const [compatibility, setCompatibility] = useState<CompatibilityScore | null>(null);
-  const [isSaved, setIsSaved] = useState(false);
+  const {
+    isSaved,
+    isLoading: saving,
+    error: saveError,
+    toggle,
+  } = useSavedResource('roommate', roommateId);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadRoommate = async () => {
@@ -109,13 +115,13 @@ export default function RoommateDetailPage() {
         // Transform RoommateProfileDTO to RoommateProfile
         const roommate: RoommateProfile = {
           id: data.id,
-          name: data.name,
+          name: data.user.name,
           age: data.age,
           university: data.university,
           major: data.major,
           location: data.location,
           bio: data.bio,
-          photo: data.photo || '',
+          photo: data.user.profilePicture || data.photo || '',
           photos: data.photos || [],
           budget:
             typeof data.budget === 'number'
@@ -151,17 +157,8 @@ export default function RoommateDetailPage() {
         setRoommate(roommate);
         setCompatibility(calculateCompatibility(roommate));
       } catch (error) {
-        console.error('Failed to load roommate from API, using mock data:', error);
-        // Fallback to mock data
-        const mockRoommate = mockRoommates.find((r) => r.id === roommateId) as
-          | RoommateProfile
-          | undefined;
-        if (mockRoommate) {
-          setRoommate(mockRoommate);
-          setCompatibility(calculateCompatibility(mockRoommate));
-        } else {
-          setRoommate(null);
-        }
+        setLoadError(error instanceof Error ? error.message : 'Failed to load roommate');
+        setRoommate(null);
       } finally {
         setIsLoading(false);
       }
@@ -182,7 +179,9 @@ export default function RoommateDetailPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-50">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-neutral-900 mb-2">Roommate not found</h1>
+          <h1 className="text-2xl font-bold text-neutral-900 mb-2">
+            {loadError || 'Roommate not found'}
+          </h1>
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
@@ -233,7 +232,19 @@ export default function RoommateDetailPage() {
           <div className="lg:col-span-2 space-y-6">
             {/* Main Image */}
             <div className="relative h-96 rounded-2xl overflow-hidden shadow-2xl">
-              <Image src={roommate.photo} alt={roommate.name} fill className="object-cover" />
+              {roommate.photo ? (
+                <Image
+                  src={roommate.photo}
+                  alt={roommate.name}
+                  fill
+                  unoptimized
+                  className="object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-neutral-500">
+                  No photo
+                </div>
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
             </div>
 
@@ -348,7 +359,10 @@ export default function RoommateDetailPage() {
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => setIsSaved(!isSaved)}
+                  onClick={toggle}
+                  disabled={saving}
+                  aria-label={isSaved ? 'Unsave roommate' : 'Save roommate'}
+                  aria-pressed={isSaved}
                   className={`flex-1 py-3 px-4 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2 ${
                     isSaved
                       ? 'bg-red-50 border-2 border-red-200 text-red-600'
@@ -366,6 +380,11 @@ export default function RoommateDetailPage() {
                   <Share2 size={20} />
                 </motion.button>
               </div>
+              {saveError && (
+                <p role="alert" className="text-sm text-red-600">
+                  {saveError}
+                </p>
+              )}
             </div>
           </motion.div>
         </motion.div>
