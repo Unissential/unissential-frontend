@@ -30,6 +30,7 @@ model User {
   listings            Listing[]
   marketplaceProducts MarketplaceProduct[]
   savedProducts       SavedProduct[]
+  savedRoommates      SavedRoommate[]
   roommateProfile     RoommateProfile?
   savedItems          SavedItem[]
   sentMessages        Message[] @relation("sender")
@@ -105,6 +106,8 @@ model RoommateProfile {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  savedBy      SavedRoommate[]
+
   @@index([userId])
 }
 
@@ -151,6 +154,19 @@ model SavedProduct {
   @@unique([userId, productId])
   @@index([userId])
   @@index([productId])
+}
+
+model SavedRoommate {
+  id         String          @id @default(cuid())
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  roommate   RoommateProfile @relation(fields: [roommateId], references: [id], onDelete: Cascade)
+  roommateId String
+  createdAt  DateTime        @default(now())
+
+  @@unique([userId, roommateId])
+  @@index([userId])
+  @@index([roommateId])
 }
 
 // Conversation model
@@ -211,9 +227,9 @@ model SavedItem {
   id        String   @id @default(cuid())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
-  itemType  String   // "listing" | "roommate" | "product"
-  itemId    String   // ID of the listing, roommate profile, or product
-  listing   Listing? @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemType  String   // "listing"; enforced by a database check constraint
+  itemId    String   // Listing ID
+  listing   Listing  @relation(fields: [itemId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@unique([userId, itemType, itemId])

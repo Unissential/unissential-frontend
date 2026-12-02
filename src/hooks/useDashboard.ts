@@ -64,7 +64,15 @@ export function useDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [unreadCount, setUnreadCount] = useState(3);
 
-  const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const updateSidebar = () => setSidebarOpen(desktop.matches);
+    updateSidebar();
+    desktop.addEventListener('change', updateSidebar);
+    return () => desktop.removeEventListener('change', updateSidebar);
+  }, []);
+
+  const toggleSidebar = () => setSidebarOpen((open) => !open);
 
   return {
     sidebarOpen,

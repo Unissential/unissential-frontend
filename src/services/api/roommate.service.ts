@@ -27,15 +27,15 @@ export const roommateService = {
       ...filters,
     });
 
-    const result = await apiCall<RoommatesResponse>(`/roommates?${params}`, {
+    const result = await apiCall<RoommateProfileDTO[]>(`/roommates?${params}`, {
       method: 'GET',
     });
 
-    if (result.success && result.data) {
-      return result.data;
+    if (result.success && Array.isArray(result.data) && result.pagination) {
+      return { data: result.data, pagination: result.pagination };
     }
 
-    throw new Error(result.error);
+    throw new Error(result.error || 'Invalid roommate response');
   },
 
   /**
