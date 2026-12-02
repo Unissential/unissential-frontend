@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Heart, MapPin, Bed, Bath, Calendar, Eye } from 'lucide-react';
 import { Listing } from '@/types/listing';
+import { useSavedResource } from '@/hooks/useSavedResource';
 
 interface ListingCardProps {
   listing: Listing;
@@ -13,7 +14,7 @@ interface ListingCardProps {
 }
 
 export const ListingCard: React.FC<ListingCardProps> = ({ listing, index = 0 }) => {
-  const [isFavorite, setIsFavorite] = useState(false);
+  const { isSaved: isFavorite, isLoading, error, toggle } = useSavedResource('listing', listing.id);
 
   // Format date range if available
   const getDateRange = () => {
@@ -91,8 +92,11 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, index = 0 }) 
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                setIsFavorite(!isFavorite);
+                void toggle();
               }}
+              disabled={isLoading}
+              aria-label={isFavorite ? `Unsave ${listing.title}` : `Save ${listing.title}`}
+              aria-pressed={isFavorite}
               className="absolute bottom-3 right-3 p-2 rounded-full bg-white hover:bg-neutral-50 transition-colors shadow-md"
             >
               <Heart
@@ -106,6 +110,11 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, index = 0 }) 
 
           {/* Content Section */}
           <div className="flex flex-col flex-1 p-5">
+            {error && (
+              <p role="alert" className="text-sm text-red-600">
+                {error}
+              </p>
+            )}
             {/* Top Row: Title and Price */}
             <div className="flex justify-between items-start gap-3 mb-2">
               <h3 className="text-base font-semibold text-neutral-900 flex-1 leading-tight">

@@ -3,6 +3,7 @@ import { verifyToken } from '@/utils/auth';
 import { hashAuthToken } from '@/services/auth.service';
 import prisma from '@/config/database';
 import { logSafeError } from '@/utils/safe-errors';
+import { ZodError, ZodType } from 'zod';
 
 // Extend Express Request to include user data
 export interface AuthRequest extends Request {
@@ -64,17 +65,18 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
  * Request validation middleware wrapper
  * Validates request body against Zod schema
  */
-export function validateRequest(schema: any) {
+export function validateRequest(schema: ZodType) {
   return (req: Request, res: Response, next: NextFunction) => {
     try {
       const validated = schema.parse(req.body);
       req.body = validated;
       next();
-    } catch (error: any) {
-      const errors = error.errors?.map((e: any) => ({
+    } catch (error) {
+      if (!(error instanceof ZodError)) return next(error);
+      const errors = error.errors.map((e) => ({
         field: e.path.join('.'),
         message: e.message,
-      })) || [];
+      }));
 
       res.status(400).json({
         success: false,
@@ -89,7 +91,7 @@ export function validateRequest(schema: any) {
  * Async error handler wrapper
  * Wraps async route handlers to catch and forward errors to error middleware
  */
-export function asyncHandler(fn: Function) {
+export function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => unknown) {
   return (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };
@@ -99,7 +101,7 @@ export function asyncHandler(fn: Function) {
  * Error handling middleware
  * Centralized error handling for all routes
  */
-export function errorMiddleware(err: Error, req: Request, res: Response, next: NextFunction) {
+export function errorMiddleware(err: Error, req: Request, res: Response, _next: NextFunction) {
   const type = (err as Error & { type?: string }).type;
   if (type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, error: 'Invalid request body' });
