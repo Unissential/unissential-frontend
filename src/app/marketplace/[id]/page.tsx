@@ -19,12 +19,14 @@ import {
 import { marketplaceService } from '@/services/api/marketplace.service';
 import { MarketplaceProduct } from '@/types/marketplace';
 import { cn } from '@/lib/utils';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
+import { messagingService } from '@/services/api/messaging.service';
 
 export default function ProductDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const productId = params.id as string;
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -35,9 +37,8 @@ export default function ProductDetailPage() {
   const [savedStatusLoading, setSavedStatusLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
-  const [showContactModal, setShowContactModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
-  const [contactMessage, setContactMessage] = useState('');
+  const [isStartingConversation, setIsStartingConversation] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -120,6 +121,26 @@ export default function ProductDetailPage() {
       addToast(error instanceof Error ? error.message : 'Failed to save product', 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleMessageSeller = async () => {
+    if (!user) {
+      router.push('/login?next=%2Fdashboard%2Fmessages');
+      return;
+    }
+    if (!product || product.seller.id === user.id) return;
+    setIsStartingConversation(true);
+    try {
+      const conversation = await messagingService.createConversation({
+        contextType: 'marketplace',
+        resourceId: product.id,
+      });
+      router.push(`/dashboard/messages?conversation=${encodeURIComponent(conversation.id)}`);
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Unable to start a conversation', 'error');
+    } finally {
+      setIsStartingConversation(false);
     }
   };
 
@@ -306,11 +327,18 @@ export default function ProductDetailPage() {
               {/* Action Buttons */}
               <div className="space-y-2 pt-4">
                 <button
-                  onClick={() => setShowContactModal(true)}
-                  className="w-full py-3 bg-primary-600 hover:bg-primary-700 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
+                  onClick={() => void handleMessageSeller()}
+                  disabled={
+                    !product.isAvailable || product.seller.id === user?.id || isStartingConversation
+                  }
+                  className="w-full py-3 bg-primary-600 hover:bg-primary-700 disabled:bg-neutral-400 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   <MessageCircle size={20} />
-                  Message Seller
+                  {isStartingConversation
+                    ? 'Opening conversation...'
+                    : product.seller.id === user?.id
+                      ? 'Your listing'
+                      : 'Message Seller'}
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -458,50 +486,6 @@ export default function ProductDetailPage() {
           </div>
         )}
       </div>
-
-      {/* Contact Modal */}
-      {showContactModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-neutral-900">Message {product.seller.name}</h3>
-              <button
-                onClick={() => setShowContactModal(false)}
-                className="text-neutral-400 hover:text-neutral-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <textarea
-                value={contactMessage}
-                onChange={(e) => setContactMessage(e.target.value)}
-                placeholder="Hello, I'm interested in this product..."
-                className="w-full px-4 py-3 border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none h-32"
-              />
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setShowContactModal(false)}
-                  className="px-4 py-2.5 text-neutral-700 border border-neutral-200 hover:bg-neutral-50 font-medium rounded-lg transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => {
-                    setShowContactModal(false);
-                    setContactMessage('');
-                  }}
-                  className="px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-colors"
-                >
-                  Send Message
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Share Modal */}
       {showShareModal && (

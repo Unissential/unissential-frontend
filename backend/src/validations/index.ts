@@ -64,27 +64,100 @@ export const updateProfileSchema = z.object({
 });
 
 // Listing Validations
-export const createListingSchema = z.object({
-  title: z.string().min(5, 'Title must be at least 5 characters').max(100, 'Title must be less than 100 characters'),
-  description: z.string().min(10, 'Description must be at least 10 characters').max(2000, 'Description must be less than 2000 characters'),
-  price: z.number().positive('Price must be positive'),
-  location: z.string().min(5, 'Location must be at least 5 characters'),
-  university: z.string().optional(),
-  latitude: z.number().optional(),
-  longitude: z.number().optional(),
-  images: z.array(z.string().url()).min(1, 'At least one image is required').max(10, 'Maximum 10 images'),
-  amenities: z.array(z.string()).default([]),
-  bedrooms: z.number().int().positive(),
-  bathrooms: z.number().int().positive(),
-  furnished: z.boolean().optional().default(false),
-  availableFrom: z.string().datetime().optional(),
-  availableTo: z.string().datetime().optional(),
+const listingFieldsSchema = z.object({
+  title: z.string().trim().min(5, 'Title must be at least 5 characters').max(100),
+  description: z.string().trim().min(10, 'Description must be at least 10 characters').max(2000),
+  price: z.number().finite().positive('Price must be positive'),
+  location: z.string().trim().min(5, 'Location must be at least 5 characters').max(255),
+  university: z.string().trim().max(255).nullable().optional(),
+  latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+  longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+  images: z.array(z.string().url()).max(10, 'Maximum 10 images').default([]),
+  amenities: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+  bedrooms: z.number().int().min(1).max(50),
+  bathrooms: z.number().int().min(1).max(50),
+  furnished: z.boolean().default(false),
+  availableFrom: z.string().datetime().nullable().optional(),
+  availableTo: z.string().datetime().nullable().optional(),
   leaseDuration: z.enum(['flexible', '3-months', '6-months', '12-months']).optional(),
-  isAvailable: z.boolean().optional().default(true),
-  petFriendly: z.boolean().optional().default(false),
+  isAvailable: z.boolean().default(true),
+  petFriendly: z.boolean().default(false),
 });
 
-export const updateListingSchema = createListingSchema.partial();
+function hasValidListingDateRange(value: {
+  availableFrom?: string | null;
+  availableTo?: string | null;
+}) {
+  return (
+    typeof value.availableFrom !== 'string' ||
+    typeof value.availableTo !== 'string' ||
+    Date.parse(value.availableFrom) <= Date.parse(value.availableTo)
+  );
+}
+
+export const createListingSchema = listingFieldsSchema
+  .strict()
+  .refine(hasValidListingDateRange, {
+    message: 'Availability end must be on or after availability start',
+    path: ['availableTo'],
+  });
+
+export const updateListingSchema = listingFieldsSchema
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'At least one field must be provided')
+  .refine(hasValidListingDateRange, {
+    message: 'Availability end must be on or after availability start',
+    path: ['availableTo'],
+  });
+
+export const updateListingAvailabilitySchema = z
+  .object({ isAvailable: z.boolean() })
+  .strict();
+
+const listingQueryBoolean = z.enum(['true', 'false']).transform((value) => value === 'true');
+const listingAmenitiesQuery = z.preprocess(
+  (value) => {
+    if (typeof value === 'string') return value.split(',');
+    if (Array.isArray(value)) {
+      return value.flatMap((item) => (typeof item === 'string' ? item.split(',') : [item]));
+    }
+    return value;
+  },
+  z.array(z.string().trim().min(1).max(80)).max(20).optional()
+);
+
+export const listingSearchQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(12),
+    search: z.string().trim().max(200).optional(),
+    location: z.string().trim().max(255).optional(),
+    university: z.string().trim().max(255).optional(),
+    minPrice: z.coerce.number().finite().min(0).optional(),
+    maxPrice: z.coerce.number().finite().min(0).optional(),
+    bedrooms: z.coerce.number().int().min(1).max(50).optional(),
+    bathrooms: z.coerce.number().int().min(1).max(50).optional(),
+    petFriendly: listingQueryBoolean.optional(),
+    furnished: listingQueryBoolean.optional(),
+    isAvailable: z
+      .enum(['true', 'false', 'all'])
+      .optional()
+      .transform((value) =>
+        value === undefined || value === 'true' ? true : value === 'false' ? false : undefined
+      ),
+    leaseDuration: z.enum(['flexible', '3-months', '6-months', '12-months']).optional(),
+    amenities: listingAmenitiesQuery,
+    sort: z.enum(['newest', 'price-asc', 'price-desc']).default('newest'),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.minPrice === undefined ||
+      value.maxPrice === undefined ||
+      value.minPrice <= value.maxPrice,
+    { message: 'minPrice cannot exceed maxPrice', path: ['minPrice'] }
+  );
 
 // Marketplace Product Validations
 export const createMarketplaceProductSchema = z.object({
@@ -107,30 +180,99 @@ export const updateMarketplaceProductSchema = createMarketplaceProductSchema.par
 // Roommate Profile Validations
 export const createRoommateProfileSchema = z.object({
   age: z.number().int().min(18, 'Must be at least 18').max(100),
-  major: z.string().optional(),
-  budget: z.number().positive('Budget must be positive'),
-  interests: z.array(z.string()).default([]),
+  major: z.string().trim().max(120).optional(),
+  budget: z.number().positive('Budget must be positive').max(100000),
+  interests: z.array(z.string().trim().min(1).max(50)).max(30).default([]),
   sleepSchedule: z.enum(['early_bird', 'night_owl', 'flexible']),
   cleanliness: z.enum(['very_clean', 'somewhat_clean', 'flexible']),
   smoking: z.boolean().optional().default(false),
   partying: z.boolean().optional().default(false),
   bio: z.string().max(1000, 'Bio must be less than 1000 characters').optional(),
-});
+}).strict();
 
-export const updateRoommateProfileSchema = createRoommateProfileSchema.partial();
+export const updateRoommateProfileSchema = createRoommateProfileSchema
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'At least one field must be provided');
+
+export const roommateSearchQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(12),
+  search: z.string().trim().max(100).optional(),
+  university: z.string().trim().max(255).optional(),
+  minBudget: z.coerce.number().min(0).max(100000).optional(),
+  maxBudget: z.coerce.number().min(0).max(100000).optional(),
+  sleepSchedule: z.enum(['early_bird', 'night_owl', 'flexible']).optional(),
+  cleanliness: z.enum(['very_clean', 'somewhat_clean', 'flexible']).optional(),
+  smoking: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  partying: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  interests: z.string().trim().max(300).optional().transform((value) =>
+    value ? value.split(',').map((interest) => interest.trim()).filter(Boolean).slice(0, 10) : undefined
+  ),
+  sort: z.enum(['newest', 'budget-asc', 'budget-desc', 'age-asc', 'age-desc']).default('newest'),
+}).strict().refine(
+  (value) => value.minBudget === undefined || value.maxBudget === undefined || value.minBudget <= value.maxBudget,
+  { message: 'minBudget cannot exceed maxBudget', path: ['minBudget'] }
+);
 
 // Message Validations
-export const createMessageSchema = z.object({
-  content: z.string().min(1, 'Message content is required').max(5000),
-  conversationId: z.string().cuid('Invalid conversation ID'),
+export const createConversationSchema = z.object({
+  recipientId: z.string().cuid().optional(),
+  contextType: z.enum(['marketplace', 'listing', 'roommate']).optional(),
+  resourceId: z.string().cuid().optional(),
+}).strict().superRefine((value, context) => {
+  if (value.contextType && !value.resourceId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['resourceId'], message: 'A resource ID is required for contextual conversations' });
+  }
+  if (value.resourceId && !value.contextType) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['contextType'], message: 'A context type is required for contextual conversations' });
+  }
+  if (value.contextType && value.recipientId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['recipientId'], message: 'Recipient is resolved from the resource owner' });
+  }
+  if (!value.contextType && !value.recipientId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['recipientId'], message: 'A recipient or resource context is required' });
+  }
+});
+
+export const conversationListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  search: z.string().trim().max(100).optional(),
+}).strict();
+
+export const conversationMessagesQuerySchema = z.object({
+  before: z.string().cuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+}).strict();
+
+export const sendMessageSchema = z.object({
+  content: z.string().trim().min(1, 'Message content is required').max(5000),
+  clientMessageId: z.string().uuid(),
+}).strict();
+
+export const conversationIdParamsSchema = z.object({
+  id: z.string().cuid(),
 });
 
 // Notification Validations
-export const createNotificationSchema = z.object({
-  title: z.string().min(1, 'Title is required'),
-  message: z.string().min(1, 'Message is required'),
-  type: z.enum(['message', 'tour', 'listing', 'roommate', 'product']),
-});
+export const notificationTypeSchema = z.enum(['message', 'tour', 'listing', 'roommate', 'product', 'account']);
+export const notificationListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  filter: z.enum(['all', 'unread']).default('all'),
+  type: notificationTypeSchema.optional(),
+}).strict();
+export const notificationIdParamsSchema = z.object({
+  id: z.string().cuid(),
+}).strict();
+export const notificationPreferencesSchema = z.object({
+  messages: z.boolean(),
+  tours: z.boolean(),
+  listings: z.boolean(),
+  roommates: z.boolean(),
+  products: z.boolean(),
+}).strict();
 
 // Saved Item Validations
 export const createSavedItemSchema = z.object({
@@ -148,9 +290,17 @@ export type SignupPayload = z.infer<typeof signupSchema>;
 export type LoginPayload = z.infer<typeof loginSchema>;
 export type CreateListingPayload = z.infer<typeof createListingSchema>;
 export type UpdateListingPayload = z.infer<typeof updateListingSchema>;
+export type ListingSearchQuery = z.infer<typeof listingSearchQuerySchema>;
 export type CreateMarketplaceProductPayload = z.infer<typeof createMarketplaceProductSchema>;
 export type CreateRoommateProfilePayload = z.infer<typeof createRoommateProfileSchema>;
-export type CreateMessagePayload = z.infer<typeof createMessageSchema>;
-export type CreateNotificationPayload = z.infer<typeof createNotificationSchema>;
+export type UpdateRoommateProfilePayload = z.infer<typeof updateRoommateProfileSchema>;
+export type RoommateSearchQuery = z.infer<typeof roommateSearchQuerySchema>;
+export type CreateConversationPayload = z.infer<typeof createConversationSchema>;
+export type ConversationListQuery = z.infer<typeof conversationListQuerySchema>;
+export type ConversationMessagesQuery = z.infer<typeof conversationMessagesQuerySchema>;
+export type SendMessagePayload = z.infer<typeof sendMessageSchema>;
+export type NotificationType = z.infer<typeof notificationTypeSchema>;
+export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
+export type NotificationPreferencesPayload = z.infer<typeof notificationPreferencesSchema>;
 export type CreateSavedItemPayload = z.infer<typeof createSavedItemSchema>;
 export type PaginationParams = z.infer<typeof paginationSchema>;

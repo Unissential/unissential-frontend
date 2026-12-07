@@ -146,20 +146,40 @@ export interface CreateRoommateProfilePayload {
 }
 
 // Conversation & Message DTOs
+export interface ConversationDTO {
+  id: string;
+  participants: MessagingParticipantDTO[];
+  context: ConversationContextDTO | null;
+  lastMessage: MessageDTO | null;
+  unreadCount: number;
+  updatedAt: Date;
+}
+
+export type ConversationContextType = 'marketplace' | 'listing' | 'roommate';
+
+export interface ConversationContextDTO {
+  type: ConversationContextType;
+  resourceId: string;
+  title: string;
+}
+
+export interface MessagingParticipantDTO {
+  id: string;
+  name: string;
+  isVerified: boolean;
+  profilePicture: string | null;
+  lastReadAt: Date | null;
+}
+
 export interface MessageDTO {
   id: string;
+  clientMessageId: string | null;
   content: string;
   senderId: string;
   senderName: string;
+  senderProfilePicture: string | null;
   conversationId: string;
   createdAt: Date;
-}
-
-export interface ConversationDTO {
-  id: string;
-  participants: UserDTO[];
-  lastMessage?: MessageDTO;
-  updatedAt: Date;
 }
 
 // Notification DTOs
@@ -167,9 +187,20 @@ export interface NotificationDTO {
   id: string;
   title: string;
   message: string;
-  type: string;
+  type: NotificationType;
   isRead: boolean;
+  href: string | null;
   createdAt: Date;
+}
+
+export type NotificationType = 'message' | 'tour' | 'listing' | 'roommate' | 'product' | 'account';
+
+export interface NotificationPreferencesDTO {
+  messages: boolean;
+  tours: boolean;
+  listings: boolean;
+  roommates: boolean;
+  products: boolean;
 }
 
 // SavedItem DTOs

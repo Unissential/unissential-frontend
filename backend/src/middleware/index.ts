@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { verifyToken } from '@/utils/auth';
 import { hashAuthToken } from '@/services/auth.service';
 import prisma from '@/config/database';
@@ -84,6 +84,24 @@ export function validateRequest(schema: ZodType) {
         details: errors,
       });
     }
+  };
+}
+
+export function validateParams(schema: ZodType): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const parsed = schema.safeParse(req.params);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid path parameters',
+        details: parsed.error.issues.map((issue) => ({
+          field: issue.path.join('.'),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+    next();
   };
 }
 

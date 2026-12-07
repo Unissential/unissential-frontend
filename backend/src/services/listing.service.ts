@@ -6,9 +6,15 @@ import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
 type ListingWithOwner = Listing & {
   owner: Pick<User, 'id' | 'name' | 'university' | 'isVerified' | 'profilePicture' | 'bio' | 'createdAt' | 'updatedAt'>;
 };
-type ListingInput = Omit<CreateListingPayload, 'availableFrom' | 'availableTo'> & {
-  availableFrom?: Date | string;
-  availableTo?: Date | string;
+type ListingInput = Omit<
+  CreateListingPayload,
+  'availableFrom' | 'availableTo' | 'university' | 'latitude' | 'longitude'
+> & {
+  university?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  availableFrom?: Date | string | null;
+  availableTo?: Date | string | null;
 };
 
 export class ListingService {
@@ -28,6 +34,7 @@ export class ListingService {
       bathrooms?: number;
       petFriendly?: boolean;
       furnished?: boolean;
+      amenities?: string[];
       leaseDuration?: string;
       isAvailable?: boolean;
     },
@@ -42,6 +49,8 @@ export class ListingService {
       where.OR = [
         { title: { contains: filters.search, mode: 'insensitive' } },
         { description: { contains: filters.search, mode: 'insensitive' } },
+        { location: { contains: filters.search, mode: 'insensitive' } },
+        { university: { contains: filters.search, mode: 'insensitive' } },
       ];
     }
 
@@ -86,6 +95,10 @@ export class ListingService {
     // Furnished filter
     if (filters?.furnished !== undefined) {
       where.furnished = filters.furnished;
+    }
+
+    if (filters?.amenities?.length) {
+      where.amenities = { hasEvery: filters.amenities };
     }
 
     // Availability filter
@@ -207,6 +220,26 @@ export class ListingService {
     }
     if (data.availableTo && typeof data.availableTo === 'string') {
       data.availableTo = new Date(data.availableTo);
+    }
+
+    const availableFrom =
+      data.availableFrom === null
+        ? null
+        : data.availableFrom === undefined
+          ? listing.availableFrom
+          : data.availableFrom instanceof Date
+            ? data.availableFrom
+            : new Date(data.availableFrom);
+    const availableTo =
+      data.availableTo === null
+        ? null
+        : data.availableTo === undefined
+          ? listing.availableTo
+          : data.availableTo instanceof Date
+            ? data.availableTo
+            : new Date(data.availableTo);
+    if (availableFrom && availableTo && availableFrom.getTime() > availableTo.getTime()) {
+      throw new Error('Availability end must be on or after availability start');
     }
 
     const updated = await prisma.listing.update({

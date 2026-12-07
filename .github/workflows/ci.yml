@@ -93,10 +93,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: [quality]
     if: always()
+    permissions:
+      issues: write
     
     steps:
       - name: Comment on PR
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         with:
           script: |
@@ -104,9 +106,14 @@ jobs:
             const emoji = status === 'success' ? '✅' : '❌';
             const message = `${emoji} Build ${status}`;
             
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: `${message}\n\n**Next.js Build Validation**: Code quality checks passed. Ready for AWS Amplify deployment.`
-            });
+            try {
+              await github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: `${message}\n\n**Next.js Build Validation**: ${status === 'success' ? 'Code quality checks passed.' : 'Code quality checks did not pass.'}`
+              });
+            } catch (error) {
+              if (error.status !== 403) throw error;
+              core.warning('Unable to comment on the PR: the workflow token lacks permission.');
+            }

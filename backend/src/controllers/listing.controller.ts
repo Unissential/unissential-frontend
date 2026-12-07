@@ -1,7 +1,11 @@
 import { Response } from 'express';
 import { AuthRequest } from '@/middleware';
 import { ListingService } from '@/services/listing.service';
-import { CreateListingPayload, UpdateListingPayload } from '@/validations';
+import {
+  CreateListingPayload,
+  UpdateListingPayload,
+  listingSearchQuerySchema,
+} from '@/validations';
 import { respondToServiceError } from '@/utils/safe-errors';
 import { getPagination } from '@/utils/pagination';
 
@@ -13,24 +17,19 @@ export class ListingController {
    */
   static async getAll(req: AuthRequest, res: Response) {
     try {
-      const pagination = getPagination(req, res, 12);
-      if (!pagination) return;
-      const { page, limit } = pagination;
-      const sort = (req.query.sort as 'newest' | 'price-asc' | 'price-desc') || 'newest';
+      const parsed = listingSearchQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid listing search parameters',
+          details: parsed.error.issues.map((issue) => ({
+            field: issue.path.join('.'),
+            message: issue.message,
+          })),
+        });
+      }
 
-      const filters = {
-        search: req.query.search as string,
-        location: req.query.location as string,
-        university: req.query.university as string,
-        minPrice: req.query.minPrice ? parseInt(req.query.minPrice as string) : undefined,
-        maxPrice: req.query.maxPrice ? parseInt(req.query.maxPrice as string) : undefined,
-        bedrooms: req.query.bedrooms ? parseInt(req.query.bedrooms as string) : undefined,
-        bathrooms: req.query.bathrooms ? parseInt(req.query.bathrooms as string) : undefined,
-        petFriendly: req.query.petFriendly === 'true',
-        furnished: req.query.furnished === 'true',
-        leaseDuration: req.query.leaseDuration as string,
-        isAvailable: req.query.isAvailable !== 'false', // Default to true
-      };
+      const { page, limit, sort, ...filters } = parsed.data;
 
       const result = await ListingService.getAllListings(page, limit, filters, sort);
 
@@ -159,6 +158,33 @@ export class ListingController {
   }
 
   /**
+   * GET /api/listings/me
+   */
+  static async getMyListings(req: AuthRequest, res: Response) {
+    try {
+      if (!req.userId) {
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+      }
+
+      const pagination = getPagination(req, res, 10);
+      if (!pagination) return;
+      const result = await ListingService.getUserListings(
+        req.userId,
+        pagination.page,
+        pagination.limit
+      );
+
+      res.status(200).json({
+        success: true,
+        data: result.data,
+        pagination: result.pagination,
+      });
+    } catch (error) {
+      respondToServiceError(res, error, 'fetch current user listings');
+    }
+  }
+
+  /**
    * PATCH /api/listings/:id/availability
    * Toggle listing availability
    */
@@ -173,13 +199,6 @@ export class ListingController {
 
       const { id } = req.params;
       const { isAvailable } = req.body;
-
-      if (typeof isAvailable !== 'boolean') {
-        return res.status(400).json({
-          success: false,
-          error: 'isAvailable must be a boolean value',
-        });
-      }
 
       const listing = await ListingService.toggleAvailability(id, req.userId, isAvailable);
 

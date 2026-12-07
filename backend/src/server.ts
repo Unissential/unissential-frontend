@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import './register-paths';
+import { createServer } from 'http';
 import app from '@/app';
 import prisma from '@/config/database';
+import { attachMessagingRealtime, getMessagingRealtime } from '@/services/messaging.realtime';
 import { logSafeError } from '@/utils/safe-errors';
 
 const PORT = Number(process.env.PORT || 5000);
@@ -11,8 +13,12 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 const HOST = process.env.HOST || '0.0.0.0';
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
+const clientUrl = process.env.CLIENT_URL || (NODE_ENV === 'production' ? '' : 'http://localhost:3000');
+const server = createServer(app);
+attachMessagingRealtime(server, clientUrl);
+
 // Start server
-const server = app.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, () => {
   console.log(`
 ╔════════════════════════════════════════╗
 ║     UNISSENTIAL BACKEND SERVER         ║
@@ -33,11 +39,14 @@ const server = app.listen(PORT, HOST, () => {
 const shutdown = async () => {
   console.log('\n🛑 Shutting down gracefully...');
 
-  server.close(async () => {
+  const finishShutdown = async () => {
     await prisma.$disconnect();
     console.log('✅ Server shut down successfully');
     process.exit(0);
-  });
+  };
+  const realtime = getMessagingRealtime();
+  if (realtime) realtime.close(() => void finishShutdown());
+  else server.close(() => void finishShutdown());
 
   // Force shutdown after 30 seconds
   setTimeout(() => {

@@ -4,7 +4,7 @@
  */
 
 import { apiCall } from './client';
-import { ListingDTO } from '@/types';
+import { ListingDTO, ListingPayload, UpdateListingPayload } from '@/types/api';
 
 export interface ListingsResponse {
   data: ListingDTO[];
@@ -26,8 +26,9 @@ export interface ListingFilters {
   bathrooms?: number;
   petFriendly?: boolean;
   furnished?: boolean;
+  amenities?: string[];
   leaseDuration?: 'flexible' | '3-months' | '6-months' | '12-months';
-  isAvailable?: boolean;
+  isAvailable?: boolean | 'all';
   sort?: 'newest' | 'price-asc' | 'price-desc';
 }
 
@@ -53,7 +54,9 @@ export const listingService = {
 
     if (filters) {
       Object.entries(filters).forEach(([key, value]) => {
-        if (value !== undefined && value !== null) {
+        if (Array.isArray(value)) {
+          value.forEach((item) => params.append(key, String(item)));
+        } else if (value !== undefined && value !== null) {
           params.append(key, String(value));
         }
       });
@@ -66,7 +69,7 @@ export const listingService = {
    * Get listing by ID
    */
   async getListingById(id: string) {
-    const result = await apiCall<ListingDTO>(`/listings/${id}`, {
+    const result = await apiCall<ListingDTO>(`/listings/${encodeURIComponent(id)}`, {
       method: 'GET',
     });
 
@@ -80,7 +83,7 @@ export const listingService = {
   /**
    * Create listing
    */
-  async createListing(data: any) {
+  async createListing(data: ListingPayload) {
     const result = await apiCall<ListingDTO>('/listings', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -96,8 +99,8 @@ export const listingService = {
   /**
    * Update listing
    */
-  async updateListing(id: string, data: any) {
-    const result = await apiCall<ListingDTO>(`/listings/${id}`, {
+  async updateListing(id: string, data: UpdateListingPayload) {
+    const result = await apiCall<ListingDTO>(`/listings/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
@@ -113,7 +116,7 @@ export const listingService = {
    * Delete listing
    */
   async deleteListing(id: string) {
-    const result = await apiCall<void>(`/listings/${id}`, {
+    const result = await apiCall<void>(`/listings/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
 
@@ -133,14 +136,23 @@ export const listingService = {
       limit: limit.toString(),
     });
 
-    return getListings(`/listings/user/${userId}?${params}`);
+    return getListings(`/listings/user/${encodeURIComponent(userId)}?${params}`);
+  },
+
+  async getMyListings(page = 1, limit = 10) {
+    const params = new URLSearchParams({
+      page: page.toString(),
+      limit: limit.toString(),
+    });
+
+    return getListings(`/listings/me?${params}`);
   },
 
   /**
    * Toggle listing availability
    */
   async toggleAvailability(id: string, isAvailable: boolean) {
-    const result = await apiCall<ListingDTO>(`/listings/${id}/availability`, {
+    const result = await apiCall<ListingDTO>(`/listings/${encodeURIComponent(id)}/availability`, {
       method: 'PATCH',
       body: JSON.stringify({ isAvailable }),
     });
