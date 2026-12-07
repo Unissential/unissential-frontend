@@ -184,7 +184,7 @@ export class NotificationService {
           title: `New message from ${message.senderName}`,
           message: message.content.slice(0, 240),
           type: 'message',
-          href: '/dashboard/messages',
+          href: `/dashboard/messages?conversation=${encodeURIComponent(conversationId)}`,
         },
         update: {},
         select: notificationSelect,
