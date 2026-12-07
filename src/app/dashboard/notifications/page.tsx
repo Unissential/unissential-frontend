@@ -57,29 +57,33 @@ export default function NotificationsPage() {
   const [actionId, setActionId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
 
-  const loadNotifications = useCallback(async (page: number, append: boolean) => {
-    if (append) setLoadingMore(true);
-    else {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const result = await notificationService.list(
-        page,
-        20,
-        filter,
-        typeFilter === 'all' ? undefined : typeFilter
-      );
-      setNotifications((current) => append ? [...current, ...result.data] : result.data);
-      setPagination(result.pagination);
-    } catch (loadError) {
-      const message = loadError instanceof Error ? loadError.message : 'Failed to load notifications';
-      setError(message);
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }, [filter, typeFilter]);
+  const loadNotifications = useCallback(
+    async (page: number, append: boolean) => {
+      if (append) setLoadingMore(true);
+      else {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const result = await notificationService.list(
+          page,
+          20,
+          filter,
+          typeFilter === 'all' ? undefined : typeFilter
+        );
+        setNotifications((current) => (append ? [...current, ...result.data] : result.data));
+        setPagination(result.pagination);
+      } catch (loadError) {
+        const message =
+          loadError instanceof Error ? loadError.message : 'Failed to load notifications';
+        setError(message);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [filter, typeFilter]
+  );
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -101,17 +105,20 @@ export default function NotificationsPage() {
     };
     const handleRead = (event: { id?: string }) => {
       if (!event.id) {
-        setNotifications((current) => filter === 'unread'
-          ? []
-          : current.map((notification) => ({ ...notification, isRead: true }))
+        setNotifications((current) =>
+          filter === 'unread'
+            ? []
+            : current.map((notification) => ({ ...notification, isRead: true }))
         );
         return;
       }
-      setNotifications((current) => filter === 'unread'
-        ? current.filter((notification) => notification.id !== event.id)
-        : current.map((notification) =>
-          notification.id === event.id ? { ...notification, isRead: true } : notification
-        ));
+      setNotifications((current) =>
+        filter === 'unread'
+          ? current.filter((notification) => notification.id !== event.id)
+          : current.map((notification) =>
+              notification.id === event.id ? { ...notification, isRead: true } : notification
+            )
+      );
     };
     const handleDeleted = (event: { id: string }) =>
       setNotifications((current) => current.filter((notification) => notification.id !== event.id));
@@ -139,15 +146,20 @@ export default function NotificationsPage() {
     setActionError(null);
     try {
       await notificationService.markRead(id);
-      setNotifications((current) => filter === 'unread'
-        ? current.filter((notification) => notification.id !== id)
-        : current.map((notification) => notification.id === id
-          ? { ...notification, isRead: true }
-          : notification
-        ));
+      setNotifications((current) =>
+        filter === 'unread'
+          ? current.filter((notification) => notification.id !== id)
+          : current.map((notification) =>
+              notification.id === id ? { ...notification, isRead: true } : notification
+            )
+      );
       await refreshNotificationUnreadCount();
     } catch (actionErrorValue) {
-      setActionError(actionErrorValue instanceof Error ? actionErrorValue.message : 'Unable to update notification');
+      setActionError(
+        actionErrorValue instanceof Error
+          ? actionErrorValue.message
+          : 'Unable to update notification'
+      );
     } finally {
       setActionId(null);
     }
@@ -161,7 +173,11 @@ export default function NotificationsPage() {
       setNotifications((current) => current.filter((notification) => notification.id !== id));
       await refreshNotificationUnreadCount();
     } catch (actionErrorValue) {
-      setActionError(actionErrorValue instanceof Error ? actionErrorValue.message : 'Unable to delete notification');
+      setActionError(
+        actionErrorValue instanceof Error
+          ? actionErrorValue.message
+          : 'Unable to delete notification'
+      );
     } finally {
       setActionId(null);
     }
@@ -172,13 +188,18 @@ export default function NotificationsPage() {
     setActionError(null);
     try {
       const notification = await notificationService.markUnread(id);
-      setNotifications((current) => filter === 'unread'
-        ? [notification, ...current.filter((item) => item.id !== id)]
-        : current.map((item) => item.id === id ? notification : item)
+      setNotifications((current) =>
+        filter === 'unread'
+          ? [notification, ...current.filter((item) => item.id !== id)]
+          : current.map((item) => (item.id === id ? notification : item))
       );
       await refreshNotificationUnreadCount();
     } catch (actionErrorValue) {
-      setActionError(actionErrorValue instanceof Error ? actionErrorValue.message : 'Unable to update notification');
+      setActionError(
+        actionErrorValue instanceof Error
+          ? actionErrorValue.message
+          : 'Unable to update notification'
+      );
     } finally {
       setActionId(null);
     }
@@ -189,13 +210,18 @@ export default function NotificationsPage() {
     setActionError(null);
     try {
       await notificationService.markAllRead();
-      setNotifications((current) => filter === 'unread'
-        ? []
-        : current.map((notification) => ({ ...notification, isRead: true })
-        ));
+      setNotifications((current) =>
+        filter === 'unread'
+          ? []
+          : current.map((notification) => ({ ...notification, isRead: true }))
+      );
       await refreshNotificationUnreadCount();
     } catch (actionErrorValue) {
-      setActionError(actionErrorValue instanceof Error ? actionErrorValue.message : 'Unable to update notifications');
+      setActionError(
+        actionErrorValue instanceof Error
+          ? actionErrorValue.message
+          : 'Unable to update notifications'
+      );
     } finally {
       setMarkingAll(false);
     }
@@ -203,7 +229,10 @@ export default function NotificationsPage() {
 
   if (isAuthLoading || loading) {
     return (
-      <div role="status" className="flex min-h-64 items-center justify-center gap-3 text-neutral-600">
+      <div
+        role="status"
+        className="flex min-h-64 items-center justify-center gap-3 text-neutral-600"
+      >
         <Loader2 className="h-5 w-5 animate-spin" />
         <span>Loading notifications...</span>
       </div>
@@ -266,7 +295,10 @@ export default function NotificationsPage() {
       </label>
 
       {actionError && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
           {actionError}
         </div>
       )}
@@ -291,22 +323,40 @@ export default function NotificationsPage() {
                 key={notification.id}
                 layout
                 className={`rounded-lg border p-4 ${
-                  notification.isRead ? 'border-neutral-200 bg-white' : 'border-primary-200 bg-primary-50'
+                  notification.isRead
+                    ? 'border-neutral-200 bg-white'
+                    : 'border-primary-200 bg-primary-50'
                 }`}
               >
                 <div className="flex items-start gap-3 sm:gap-4">
-                  <div className={`flex-shrink-0 rounded-lg p-3 text-2xl ${typeColor[notification.type]}`}>
+                  <div
+                    className={`flex-shrink-0 rounded-lg p-3 text-2xl ${typeColor[notification.type]}`}
+                  >
                     {typeIcon[notification.type]}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-2">
-                      <h2 className="break-words font-semibold text-neutral-900">{notification.title}</h2>
-                      {!notification.isRead && <span aria-label="Unread" className="mt-2 h-2 w-2 flex-shrink-0 rounded-full bg-primary-600" />}
+                      <h2 className="break-words font-semibold text-neutral-900">
+                        {notification.title}
+                      </h2>
+                      {!notification.isRead && (
+                        <span
+                          aria-label="Unread"
+                          className="mt-2 h-2 w-2 flex-shrink-0 rounded-full bg-primary-600"
+                        />
+                      )}
                     </div>
-                    <p className="mt-1 break-words text-sm text-neutral-600">{notification.message}</p>
-                    <p className="mt-2 text-xs text-neutral-500">{getTimeAgo(notification.createdAt)}</p>
+                    <p className="mt-1 break-words text-sm text-neutral-600">
+                      {notification.message}
+                    </p>
+                    <p className="mt-2 text-xs text-neutral-500">
+                      {getTimeAgo(notification.createdAt)}
+                    </p>
                     {notification.href && (
-                      <Link href={notification.href} className="mt-3 inline-block font-medium text-primary-700 underline">
+                      <Link
+                        href={notification.href}
+                        className="mt-3 inline-block font-medium text-primary-700 underline"
+                      >
                         View details
                       </Link>
                     )}
@@ -321,9 +371,11 @@ export default function NotificationsPage() {
                         onClick={() => void markUnread(notification.id)}
                         className="rounded-lg p-2 hover:bg-neutral-100 disabled:opacity-50"
                       >
-                        {actionId === notification.id
-                          ? <Loader2 size={18} className="animate-spin text-neutral-600" />
-                          : <RotateCcw size={18} className="text-neutral-600" />}
+                        {actionId === notification.id ? (
+                          <Loader2 size={18} className="animate-spin text-neutral-600" />
+                        ) : (
+                          <RotateCcw size={18} className="text-neutral-600" />
+                        )}
                       </button>
                     ) : (
                       <button
@@ -334,9 +386,11 @@ export default function NotificationsPage() {
                         onClick={() => void markRead(notification.id)}
                         className="rounded-lg p-2 hover:bg-neutral-100 disabled:opacity-50"
                       >
-                        {actionId === notification.id
-                          ? <Loader2 size={18} className="animate-spin text-neutral-600" />
-                          : <Archive size={18} className="text-neutral-600" />}
+                        {actionId === notification.id ? (
+                          <Loader2 size={18} className="animate-spin text-neutral-600" />
+                        ) : (
+                          <Archive size={18} className="text-neutral-600" />
+                        )}
                       </button>
                     )}
                     <button

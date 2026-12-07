@@ -140,7 +140,8 @@ function DashboardContent() {
           <h2 className="mb-2 text-lg font-semibold">Post a Property</h2>
           <p className="mb-4 text-sm text-indigo-100">Create or manage your housing listing.</p>
           <span className="inline-flex items-center gap-2 text-sm font-medium">
-            Get started <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            Get started{' '}
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
           </span>
         </Link>
         <Link
@@ -150,7 +151,8 @@ function DashboardContent() {
           <h2 className="mb-2 text-lg font-semibold">Sell an Item</h2>
           <p className="mb-4 text-sm text-orange-100">List and manage your marketplace products.</p>
           <span className="inline-flex items-center gap-2 text-sm font-medium">
-            Start selling <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            Start selling{' '}
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
           </span>
         </Link>
         <Link
@@ -189,7 +191,9 @@ function DashboardContent() {
             </div>
             <div>
               <dt className="text-neutral-500">University</dt>
-              <dd className="break-words font-medium text-neutral-900">{summary.user.university}</dd>
+              <dd className="break-words font-medium text-neutral-900">
+                {summary.user.university}
+              </dd>
             </div>
             <div>
               <dt className="text-neutral-500">Account status</dt>
@@ -198,21 +202,32 @@ function DashboardContent() {
               </dd>
             </div>
           </dl>
-          {summary.user.bio && <p className="mt-3 break-words text-sm text-neutral-600">{summary.user.bio}</p>}
+          {summary.user.bio && (
+            <p className="mt-3 break-words text-sm text-neutral-600">{summary.user.bio}</p>
+          )}
         </div>
         <div className="flex flex-col justify-center gap-3 rounded-lg bg-neutral-50 p-5">
           <h3 className="font-semibold text-neutral-900">Manage your resources</h3>
           <div className="flex flex-wrap gap-3 text-sm">
-            <Link href="/dashboard/my-listings" className="font-medium text-indigo-600 hover:underline">
+            <Link
+              href="/dashboard/my-listings"
+              className="font-medium text-indigo-600 hover:underline"
+            >
               Property listings
             </Link>
-            <Link href="/dashboard/my-products" className="font-medium text-indigo-600 hover:underline">
+            <Link
+              href="/dashboard/my-products"
+              className="font-medium text-indigo-600 hover:underline"
+            >
               Marketplace products
             </Link>
             <Link href="/roommates/create" className="font-medium text-indigo-600 hover:underline">
               Roommate profile
             </Link>
-            <Link href="/dashboard/settings" className="font-medium text-indigo-600 hover:underline">
+            <Link
+              href="/dashboard/settings"
+              className="font-medium text-indigo-600 hover:underline"
+            >
               Account settings
             </Link>
           </div>
@@ -223,24 +238,26 @@ function DashboardContent() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-neutral-900">Recent Activity</h2>
-            <p className="text-sm text-neutral-600">Recent records from your account, not a complete history.</p>
+            <p className="text-sm text-neutral-600">
+              Recent records from your account, not a complete history.
+            </p>
           </div>
           <Clock3 className="h-5 w-5 text-neutral-500" aria-hidden="true" />
         </div>
         {summary.recentActivity.length ? (
           <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
             {summary.recentActivity.map((activity) => (
-              <li key={activity.id} className="flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <li
+                key={activity.id}
+                className="flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
                 <Link
                   href={activity.href}
                   className="break-words font-medium text-neutral-900 hover:text-indigo-700"
                 >
                   {activity.title}
                 </Link>
-                <time
-                  dateTime={activity.createdAt}
-                  className="shrink-0 text-sm text-neutral-500"
-                >
+                <time dateTime={activity.createdAt} className="shrink-0 text-sm text-neutral-500">
                   {new Date(activity.createdAt).toLocaleString()}
                 </time>
               </li>

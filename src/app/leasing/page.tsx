@@ -112,12 +112,7 @@ function readListingUrl(search: string): {
     petFriendly: readBoolean('petFriendly'),
     furnished: readBoolean('furnished'),
     leaseDuration: leaseDuration as ListingFilters['leaseDuration'],
-    isAvailable:
-      availability === 'all'
-        ? 'all'
-        : availability === 'false'
-          ? false
-          : true,
+    isAvailable: availability === 'all' ? 'all' : availability === 'false' ? false : true,
     amenities: amenities.length ? amenities.map((value) => value.trim()) : undefined,
     sort: sortOptions.has(sort ?? '') ? (sort as ListingFilters['sort']) : 'newest',
   };

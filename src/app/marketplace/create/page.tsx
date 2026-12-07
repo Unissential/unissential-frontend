@@ -173,7 +173,10 @@ function CreateProductContent() {
         ? await marketplaceService.updateProduct(productId, payload)
         : await marketplaceService.createProduct(payload);
 
-      addToast(productId ? 'Product updated successfully!' : 'Product posted successfully!', 'success');
+      addToast(
+        productId ? 'Product updated successfully!' : 'Product posted successfully!',
+        'success'
+      );
       router.push(`/marketplace/${product.id}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create product';
@@ -204,7 +207,9 @@ function CreateProductContent() {
             {productId ? 'Edit Your Item' : 'Sell an Item'}
           </h1>
           <p className="text-gray-600">
-            {productId ? 'Update your marketplace listing.' : 'Post your item and connect with buyers'}
+            {productId
+              ? 'Update your marketplace listing.'
+              : 'Post your item and connect with buyers'}
           </p>
         </motion.div>
 
@@ -353,7 +358,11 @@ function CreateProductContent() {
           </div>
 
           <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
-            <input {...register('isAvailable')} type="checkbox" className="h-4 w-4 rounded border-gray-300" />
+            <input
+              {...register('isAvailable')}
+              type="checkbox"
+              className="h-4 w-4 rounded border-gray-300"
+            />
             Available for sale
           </label>
 
@@ -440,8 +449,10 @@ function CreateProductContent() {
                 <Loader className="w-5 h-5 animate-spin" />
                 {productId ? 'Saving...' : 'Posting...'}
               </>
+            ) : productId ? (
+              'Save Changes'
             ) : (
-              productId ? 'Save Changes' : 'Post Item'
+              'Post Item'
             )}
           </motion.button>
         </motion.form>

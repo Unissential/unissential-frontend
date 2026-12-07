@@ -25,13 +25,14 @@ export function DashboardNavbar({ onMenuClick, sidebarOpen }: DashboardNavbarPro
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const profileImage = user?.profilePicture || user?.avatar;
-  const initials = user?.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase() || 'U';
+  const initials =
+    user?.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'U';
 
   const handleLogout = async () => {
     try {
@@ -90,9 +91,11 @@ export function DashboardNavbar({ onMenuClick, sidebarOpen }: DashboardNavbarPro
             {/* Notifications Button */}
             <Link
               href="/dashboard/notifications"
-              aria-label={notificationUnreadCount > 0
-                ? `Notifications, ${notificationUnreadCount} unread`
-                : 'Notifications'}
+              aria-label={
+                notificationUnreadCount > 0
+                  ? `Notifications, ${notificationUnreadCount} unread`
+                  : 'Notifications'
+              }
               className="relative rounded-lg p-2.5 transition-colors hover:bg-neutral-100"
             >
               <Bell size={20} className="text-neutral-700" />

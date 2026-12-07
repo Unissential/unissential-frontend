@@ -38,7 +38,9 @@ export const notificationService = {
     throw new Error(result.error || 'Failed to load notification preferences');
   },
 
-  async updatePreferences(preferences: NotificationPreferencesDTO): Promise<NotificationPreferencesDTO> {
+  async updatePreferences(
+    preferences: NotificationPreferencesDTO
+  ): Promise<NotificationPreferencesDTO> {
     const result = await apiCall<NotificationPreferencesDTO>('/notifications/preferences', {
       method: 'PUT',
       body: JSON.stringify(preferences),
@@ -56,9 +58,12 @@ export const notificationService = {
   },
 
   async markUnread(id: string): Promise<NotificationDTO> {
-    const result = await apiCall<NotificationDTO>(`/notifications/${encodeURIComponent(id)}/unread`, {
-      method: 'PATCH',
-    });
+    const result = await apiCall<NotificationDTO>(
+      `/notifications/${encodeURIComponent(id)}/unread`,
+      {
+        method: 'PATCH',
+      }
+    );
     if (result.success && result.data) return result.data;
     throw new Error(result.error || 'Failed to mark notification as unread');
   },

@@ -61,7 +61,9 @@ function SavedListingsContent() {
       })
       .catch((loadError: unknown) => {
         if (active) {
-          setError(loadError instanceof Error ? loadError.message : 'Failed to load saved resources');
+          setError(
+            loadError instanceof Error ? loadError.message : 'Failed to load saved resources'
+          );
         }
       })
       .finally(() => {
@@ -94,13 +96,14 @@ function SavedListingsContent() {
     if (value === 'product') return counts.products;
     return counts.total;
   };
-  const exploreHref = filter === 'lease'
-    ? '/leasing'
-    : filter === 'roommate'
-      ? '/roommates'
-      : filter === 'product'
-        ? '/marketplace'
-        : '/leasing';
+  const exploreHref =
+    filter === 'lease'
+      ? '/leasing'
+      : filter === 'roommate'
+        ? '/roommates'
+        : filter === 'product'
+          ? '/marketplace'
+          : '/leasing';
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
@@ -134,7 +137,10 @@ function SavedListingsContent() {
       </div>
 
       {error && (
-        <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+        <div
+          role="alert"
+          className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700"
+        >
           <p>{error}</p>
           {!loading && (
             <button
@@ -150,7 +156,9 @@ function SavedListingsContent() {
       )}
 
       {loading ? (
-        <p role="status" className="py-8 text-center text-neutral-600">Loading saved resources...</p>
+        <p role="status" className="py-8 text-center text-neutral-600">
+          Loading saved resources...
+        </p>
       ) : error ? null : savedItems.length ? (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {savedItems.map((savedItem) => (

@@ -82,7 +82,12 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
 
   return (
     <MessagingContext.Provider
-      value={{ unreadCount, notificationUnreadCount, refreshUnreadCount, refreshNotificationUnreadCount }}
+      value={{
+        unreadCount,
+        notificationUnreadCount,
+        refreshUnreadCount,
+        refreshNotificationUnreadCount,
+      }}
     >
       {children}
     </MessagingContext.Provider>

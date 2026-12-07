@@ -31,10 +31,7 @@ function parseBooleanFilter(value: string) {
   return value === 'true';
 }
 
-export const SearchSection: React.FC<SearchSectionProps> = ({
-  initialFilters,
-  onFilterChange,
-}) => {
+export const SearchSection: React.FC<SearchSectionProps> = ({ initialFilters, onFilterChange }) => {
   const router = useRouter();
   const [searchInput, setSearchInput] = useState(initialFilters.search ?? '');
   const [location, setLocation] = useState(initialFilters.location ?? '');
@@ -82,8 +79,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
       maxPrice: maxPrice ? Number(maxPrice) : undefined,
       petFriendly: parseBooleanFilter(petFriendly),
       furnished: parseBooleanFilter(furnished),
-      isAvailable:
-        availability === 'all' ? 'all' : availability === 'unavailable' ? false : true,
+      isAvailable: availability === 'all' ? 'all' : availability === 'unavailable' ? false : true,
       sort: sortBy,
     });
   }, [

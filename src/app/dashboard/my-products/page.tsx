@@ -161,7 +161,10 @@ function MyProductsContent() {
                 className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-4 transition-shadow hover:shadow-lg sm:flex-row"
               >
                 {/* Image */}
-                <Link href={`/marketplace/${product.id}`} className="w-full flex-shrink-0 sm:w-auto">
+                <Link
+                  href={`/marketplace/${product.id}`}
+                  className="w-full flex-shrink-0 sm:w-auto"
+                >
                   <div className="relative h-48 w-full overflow-hidden rounded-lg bg-gray-200 sm:h-32 sm:w-32">
                     {product.images?.[0] ? (
                       <Image

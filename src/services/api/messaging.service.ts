@@ -26,7 +26,9 @@ export const messagingService = {
   async listConversations(page = 1, limit = 30, search?: string): Promise<ConversationPage> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search?.trim()) params.set('search', search.trim());
-    const result = await apiCall<ConversationDTO[]>(`${API_ENDPOINTS.chat.conversations}?${params}`);
+    const result = await apiCall<ConversationDTO[]>(
+      `${API_ENDPOINTS.chat.conversations}?${params}`
+    );
     if (result.success && Array.isArray(result.data) && result.pagination) {
       return { data: result.data, pagination: result.pagination };
     }
@@ -50,11 +52,7 @@ export const messagingService = {
     throw new Error(result.error || 'Failed to load conversation');
   },
 
-  async getMessages(
-    conversationId: string,
-    before?: string,
-    limit = 30
-  ): Promise<MessagePage> {
+  async getMessages(conversationId: string, before?: string, limit = 30): Promise<MessagePage> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (before) params.set('before', before);
     const result = await apiCall<MessageDTO[], MessagePagination>(
