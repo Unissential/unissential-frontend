@@ -166,7 +166,8 @@ export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property, saveEn
               </button>
             </div>
             <p className="mt-4 text-sm text-neutral-700" role="status">
-              Tour scheduling is not connected yet. No tour request or contact details have been sent.
+              Tour scheduling is not connected yet. No tour request or contact details have been
+              sent.
             </p>
             <button
               type="button"

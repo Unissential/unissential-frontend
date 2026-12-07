@@ -41,7 +41,8 @@ export function RoommateCard({ roommate }: { roommate: RoommateProfileDTO }) {
         <div>
           <h3 className="text-lg font-bold text-neutral-900">{roommate.user.name}</h3>
           <p className="text-sm text-neutral-600">
-            {roommate.major ? `${roommate.major} · ` : ''}{roommate.university}
+            {roommate.major ? `${roommate.major} · ` : ''}
+            {roommate.university}
           </p>
         </div>
         <p className="text-sm font-semibold text-neutral-800">
@@ -52,12 +53,19 @@ export function RoommateCard({ roommate }: { roommate: RoommateProfileDTO }) {
         </p>
         <div className="flex flex-wrap gap-1.5">
           {roommate.interests.slice(0, 3).map((interest) => (
-            <span key={interest} className="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700">
+            <span
+              key={interest}
+              className="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700"
+            >
               {interest}
             </span>
           ))}
         </div>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        )}
         <Link
           href={`/roommates/${roommate.id}`}
           className="mt-2 block w-full rounded-lg bg-primary-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-primary-700"

@@ -29,8 +29,16 @@ const profileSchema = z.object({
 type ProfileFormData = z.infer<typeof profileSchema>;
 
 const interestOptions = [
-  'Gaming', 'Fitness', 'Travel', 'Music', 'Cooking', 'Sports',
-  'Reading', 'Art', 'Technology', 'Coffee',
+  'Gaming',
+  'Fitness',
+  'Travel',
+  'Music',
+  'Cooking',
+  'Sports',
+  'Reading',
+  'Art',
+  'Technology',
+  'Coffee',
 ];
 
 const defaultValues: ProfileFormData = {
@@ -73,7 +81,8 @@ function CreateProfileContent() {
     let active = true;
     setIsProfileLoading(true);
     setProfileLoadError(null);
-    roommateService.getMyProfile()
+    roommateService
+      .getMyProfile()
       .then((profile) => {
         if (!active || !profile) return;
         setProfileId(profile.id);
@@ -91,7 +100,9 @@ function CreateProfileContent() {
       })
       .catch((loadError: unknown) => {
         if (active) {
-          setProfileLoadError(loadError instanceof Error ? loadError.message : 'Failed to load your profile');
+          setProfileLoadError(
+            loadError instanceof Error ? loadError.message : 'Failed to load your profile'
+          );
         }
       })
       .finally(() => {
@@ -123,7 +134,10 @@ function CreateProfileContent() {
       const profile = profileId
         ? await roommateService.updateProfile(payload)
         : await roommateService.createProfile(payload);
-      addToast(profileId ? 'Profile updated successfully!' : 'Profile created successfully!', 'success');
+      addToast(
+        profileId ? 'Profile updated successfully!' : 'Profile created successfully!',
+        'success'
+      );
       router.push(`/roommates/${profile.id}`);
     } catch (saveError) {
       const message = saveError instanceof Error ? saveError.message : 'Failed to save profile';
@@ -135,7 +149,12 @@ function CreateProfileContent() {
   };
 
   const deleteProfile = async () => {
-    if (!profileId || !window.confirm('Delete your roommate profile? Your profile will disappear from discovery and saved roommate lists.')) {
+    if (
+      !profileId ||
+      !window.confirm(
+        'Delete your roommate profile? Your profile will disappear from discovery and saved roommate lists.'
+      )
+    ) {
       return;
     }
     setIsDeleting(true);
@@ -145,7 +164,8 @@ function CreateProfileContent() {
       addToast('Roommate profile deleted.', 'success');
       router.push('/roommates');
     } catch (deleteError) {
-      const message = deleteError instanceof Error ? deleteError.message : 'Failed to delete profile';
+      const message =
+        deleteError instanceof Error ? deleteError.message : 'Failed to delete profile';
       setError(message);
       addToast(message, 'error');
     } finally {
@@ -154,14 +174,20 @@ function CreateProfileContent() {
   };
 
   if (isProfileLoading) {
-    return <div className="flex min-h-64 items-center justify-center" role="status"><Loader className="animate-spin" /> Loading profile...</div>;
+    return (
+      <div className="flex min-h-64 items-center justify-center" role="status">
+        <Loader className="animate-spin" /> Loading profile...
+      </div>
+    );
   }
 
   if (profileLoadError) {
     return (
       <Container>
         <div className="mx-auto max-w-xl py-16 text-center">
-          <p role="alert" className="text-red-700">{profileLoadError}</p>
+          <p role="alert" className="text-red-700">
+            {profileLoadError}
+          </p>
           <button
             type="button"
             onClick={() => setProfileLoadAttempt((attempt) => attempt + 1)}
@@ -177,8 +203,15 @@ function CreateProfileContent() {
   return (
     <Container>
       <div className="py-12 max-w-2xl">
-        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-          <Link href="/roommates" className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 mb-4">
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8"
+        >
+          <Link
+            href="/roommates"
+            className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 mb-4"
+          >
             <ArrowLeft className="w-4 h-4" /> Back to Roommates
           </Link>
           <h1 className="text-4xl font-bold text-gray-900 mb-2">
@@ -188,7 +221,10 @@ function CreateProfileContent() {
         </motion.div>
 
         {error && (
-          <div role="alert" className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 flex items-center gap-3">
+          <div
+            role="alert"
+            className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 flex items-center gap-3"
+          >
             <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
             <p className="text-sm text-red-700">{error}</p>
           </div>
@@ -201,35 +237,61 @@ function CreateProfileContent() {
           animate={{ opacity: 1 }}
         >
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900">
-            <strong>Name:</strong> {user?.name}<br />
+            <strong>Name:</strong> {user?.name}
+            <br />
             <strong>University:</strong> {user?.university}
             <p className="mt-2">Your university is taken from your verified account.</p>
           </div>
 
           <label className="block text-sm font-semibold text-gray-900">
             Age *
-            <input {...register('age', { valueAsNumber: true })} type="number" min="18" max="100" className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2" />
-            {errors.age && <span className="mt-1 block text-sm text-red-600">{errors.age.message}</span>}
+            <input
+              {...register('age', { valueAsNumber: true })}
+              type="number"
+              min="18"
+              max="100"
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2"
+            />
+            {errors.age && (
+              <span className="mt-1 block text-sm text-red-600">{errors.age.message}</span>
+            )}
           </label>
 
           <label className="block text-sm font-semibold text-gray-900">
             Major
-            <input {...register('major')} maxLength={120} className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2" />
-            {errors.major && <span className="mt-1 block text-sm text-red-600">{errors.major.message}</span>}
+            <input
+              {...register('major')}
+              maxLength={120}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2"
+            />
+            {errors.major && (
+              <span className="mt-1 block text-sm text-red-600">{errors.major.message}</span>
+            )}
           </label>
 
           <label className="block text-sm font-semibold text-gray-900">
             Monthly Budget *
             <span className="relative mt-2 block">
               <span className="absolute left-4 top-2 text-gray-500">$</span>
-              <input {...register('budget', { valueAsNumber: true })} type="number" min="1" max="100000" className="w-full rounded-lg border border-gray-300 py-2 pl-8 pr-4" />
+              <input
+                {...register('budget', { valueAsNumber: true })}
+                type="number"
+                min="1"
+                max="100000"
+                className="w-full rounded-lg border border-gray-300 py-2 pl-8 pr-4"
+              />
             </span>
-            {errors.budget && <span className="mt-1 block text-sm text-red-600">{errors.budget.message}</span>}
+            {errors.budget && (
+              <span className="mt-1 block text-sm text-red-600">{errors.budget.message}</span>
+            )}
           </label>
 
           <label className="block text-sm font-semibold text-gray-900">
             Sleep Schedule *
-            <select {...register('sleepSchedule')} className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2">
+            <select
+              {...register('sleepSchedule')}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2"
+            >
               <option value="early_bird">Early bird</option>
               <option value="night_owl">Night owl</option>
               <option value="flexible">Flexible</option>
@@ -238,7 +300,10 @@ function CreateProfileContent() {
 
           <label className="block text-sm font-semibold text-gray-900">
             Cleanliness *
-            <select {...register('cleanliness')} className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2">
+            <select
+              {...register('cleanliness')}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2"
+            >
               <option value="very_clean">Very clean</option>
               <option value="somewhat_clean">Somewhat clean</option>
               <option value="flexible">Flexible</option>
@@ -247,19 +312,34 @@ function CreateProfileContent() {
 
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm text-gray-700">
-              <input {...register('smoking')} type="checkbox" className="h-4 w-4 rounded border-gray-300 text-indigo-600" />
+              <input
+                {...register('smoking')}
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-indigo-600"
+              />
               I smoke
             </label>
             <label className="flex items-center gap-2 text-sm text-gray-700">
-              <input {...register('partying')} type="checkbox" className="h-4 w-4 rounded border-gray-300 text-indigo-600" />
+              <input
+                {...register('partying')}
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 text-indigo-600"
+              />
               I enjoy hosting or attending parties
             </label>
           </div>
 
           <label className="block text-sm font-semibold text-gray-900">
             About you
-            <textarea {...register('bio')} maxLength={1000} rows={4} className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2" />
-            {errors.bio && <span className="mt-1 block text-sm text-red-600">{errors.bio.message}</span>}
+            <textarea
+              {...register('bio')}
+              maxLength={1000}
+              rows={4}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2"
+            />
+            {errors.bio && (
+              <span className="mt-1 block text-sm text-red-600">{errors.bio.message}</span>
+            )}
           </label>
 
           <fieldset>

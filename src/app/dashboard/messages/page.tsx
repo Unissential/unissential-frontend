@@ -10,12 +10,22 @@ import { messagingService } from '@/services/api/messaging.service';
 import { getMessagingSocket } from '@/services/api/messaging-socket';
 
 function otherParticipant(conversation: ConversationDTO, userId: string) {
-  return conversation.participants.find((participant) => participant.id !== userId)
-    ?? conversation.participants[0];
+  return (
+    conversation.participants.find((participant) => participant.id !== userId) ??
+    conversation.participants[0]
+  );
 }
 
 function initials(name: string | undefined) {
-  return name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
+  return (
+    name
+      ?.trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || '?'
+  );
 }
 
 function messageTime(value: string | Date) {
@@ -23,13 +33,15 @@ function messageTime(value: string | Date) {
 }
 
 function upsertMessage(messages: MessageDTO[], incoming: MessageDTO) {
-  const index = messages.findIndex((message) =>
-    message.id === incoming.id ||
-    (incoming.clientMessageId !== null && message.clientMessageId === incoming.clientMessageId)
+  const index = messages.findIndex(
+    (message) =>
+      message.id === incoming.id ||
+      (incoming.clientMessageId !== null && message.clientMessageId === incoming.clientMessageId)
   );
-  if (index < 0) return [...messages, incoming].sort(
-    (left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()
-  );
+  if (index < 0)
+    return [...messages, incoming].sort(
+      (left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()
+    );
   const updated = [...messages];
   updated[index] = incoming;
   return updated;
@@ -105,7 +117,9 @@ export default function MessagesPage() {
       const result = await messagingService.listConversations(nextPage, 30, conversationSearch);
       setConversations((current) => [
         ...current,
-        ...result.data.filter((conversation) => !current.some((item) => item.id === conversation.id)),
+        ...result.data.filter(
+          (conversation) => !current.some((item) => item.id === conversation.id)
+        ),
       ]);
       setConversationPage(nextPage);
     } catch (error) {
@@ -149,10 +163,13 @@ export default function MessagesPage() {
       if (message.conversationId === selectedIdRef.current) {
         setMessages((current) => upsertMessage(current, message));
         if (document.visibilityState === 'visible') {
-          void messagingService.markRead(message.conversationId)
+          void messagingService
+            .markRead(message.conversationId)
             .then(() => loadConversations(true))
             .catch((error: unknown) => {
-              setMessageError(error instanceof Error ? error.message : 'Unable to update read state');
+              setMessageError(
+                error instanceof Error ? error.message : 'Unable to update read state'
+              );
             });
         }
       }
@@ -161,60 +178,82 @@ export default function MessagesPage() {
     const onConversationCreated = () => void loadConversations(true, conversationSearchRef.current);
     const onConversationUpdated = () => void loadConversations(true, conversationSearchRef.current);
     const onSocketConnect = () => setSocketError(null);
-    const onSocketError = () => setSocketError('Realtime connection is unavailable. Messages can still be sent and will sync when reconnected.');
+    const onSocketError = () =>
+      setSocketError(
+        'Realtime connection is unavailable. Messages can still be sent and will sync when reconnected.'
+      );
     const onReconnect = () => {
       const activeId = selectedIdRef.current;
       if (!activeId || !messagesLoadedRef.current) return;
-      void messagingService.getMessages(activeId).then(async (result) => {
-        if (selectedIdRef.current !== activeId) return;
-        setMessages((current) => result.data.reduce(upsertMessage, current));
-        setHasMore(result.pagination.hasMore);
-        setNextCursor(result.pagination.nextCursor);
-        if (document.visibilityState === 'visible') {
-          await messagingService.markRead(activeId);
-          void loadConversations(true);
-        }
-      }).catch((error: unknown) => {
-        setMessageError(error instanceof Error ? error.message : 'Unable to retrieve missed messages');
-      });
+      void messagingService
+        .getMessages(activeId)
+        .then(async (result) => {
+          if (selectedIdRef.current !== activeId) return;
+          setMessages((current) => result.data.reduce(upsertMessage, current));
+          setHasMore(result.pagination.hasMore);
+          setNextCursor(result.pagination.nextCursor);
+          if (document.visibilityState === 'visible') {
+            await messagingService.markRead(activeId);
+            void loadConversations(true);
+          }
+        })
+        .catch((error: unknown) => {
+          setMessageError(
+            error instanceof Error ? error.message : 'Unable to retrieve missed messages'
+          );
+        });
     };
     const onPresenceSnapshot = (event: { conversationId: string; onlineUserIds: string[] }) => {
       if (event.conversationId === selectedIdRef.current) setOnlineUserIds(event.onlineUserIds);
     };
     const onPresenceUpdate = (event: { userId: string; isOnline: boolean }) => {
-      setOnlineUserIds((current) => event.isOnline
-        ? Array.from(new Set([...current, event.userId]))
-        : current.filter((id) => id !== event.userId));
+      setOnlineUserIds((current) =>
+        event.isOnline
+          ? Array.from(new Set([...current, event.userId]))
+          : current.filter((id) => id !== event.userId)
+      );
     };
     const onTyping = (event: { conversationId: string; userId: string; isTyping: boolean }) => {
-      if (event.conversationId !== selectedIdRef.current || event.userId === userIdRef.current) return;
+      if (event.conversationId !== selectedIdRef.current || event.userId === userIdRef.current)
+        return;
       const existingTimer = typingTimers.get(event.userId);
       if (existingTimer) clearTimeout(existingTimer);
-      setTypingUserIds((current) => event.isTyping
-        ? Array.from(new Set([...current, event.userId]))
-        : current.filter((id) => id !== event.userId));
+      setTypingUserIds((current) =>
+        event.isTyping
+          ? Array.from(new Set([...current, event.userId]))
+          : current.filter((id) => id !== event.userId)
+      );
       if (event.isTyping) {
-        typingTimers.set(event.userId, setTimeout(() => {
-          typingTimers.delete(event.userId);
-          setTypingUserIds((current) => current.filter((id) => id !== event.userId));
-        }, 5000));
+        typingTimers.set(
+          event.userId,
+          setTimeout(() => {
+            typingTimers.delete(event.userId);
+            setTypingUserIds((current) => current.filter((id) => id !== event.userId));
+          }, 5000)
+        );
       } else {
         typingTimers.delete(event.userId);
       }
     };
-    const onMessageRead = (event: { conversationId: string; userId: string; lastReadAt: string | Date }) => {
-      setConversations((current) => current.map((conversation) =>
-        conversation.id !== event.conversationId
-          ? conversation
-          : {
-              ...conversation,
-              participants: conversation.participants.map((participant) =>
-                participant.id === event.userId
-                  ? { ...participant, lastReadAt: event.lastReadAt }
-                  : participant
-              ),
-            }
-      ));
+    const onMessageRead = (event: {
+      conversationId: string;
+      userId: string;
+      lastReadAt: string | Date;
+    }) => {
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id !== event.conversationId
+            ? conversation
+            : {
+                ...conversation,
+                participants: conversation.participants.map((participant) =>
+                  participant.id === event.userId
+                    ? { ...participant, lastReadAt: event.lastReadAt }
+                    : participant
+                ),
+              }
+        )
+      );
     };
 
     socket.on('message:new', onMessage);
@@ -264,35 +303,45 @@ export default function MessagesPage() {
     const joinConversation = () => socket.emit('conversation:join', { conversationId: selectedId });
     const handleVisibility = () => {
       if (document.visibilityState !== 'visible' || !messagesLoadedRef.current) return;
-      void messagingService.markRead(selectedId)
+      void messagingService
+        .markRead(selectedId)
         .then(() => loadConversations(true))
         .catch((error: unknown) => {
-          if (active) setMessageError(error instanceof Error ? error.message : 'Unable to update read state');
+          if (active)
+            setMessageError(error instanceof Error ? error.message : 'Unable to update read state');
         });
     };
     document.addEventListener('visibilitychange', handleVisibility);
     if (socket.connected) joinConversation();
     else socket.once('connect', joinConversation);
 
-    messagingService.getMessages(selectedId).then(async (result) => {
-      if (!active) return;
-      messagesLoadedRef.current = true;
-      setMessages(result.data);
-      setHasMore(result.pagination.hasMore);
-      setNextCursor(result.pagination.nextCursor);
-      try {
-        if (document.visibilityState === 'visible') {
-          await messagingService.markRead(selectedId);
-          if (active) void loadConversations(true);
+    messagingService
+      .getMessages(selectedId)
+      .then(async (result) => {
+        if (!active) return;
+        messagesLoadedRef.current = true;
+        setMessages(result.data);
+        setHasMore(result.pagination.hasMore);
+        setNextCursor(result.pagination.nextCursor);
+        try {
+          if (document.visibilityState === 'visible') {
+            await messagingService.markRead(selectedId);
+            if (active) void loadConversations(true);
+          }
+        } catch {
+          if (active)
+            setMessageError(
+              'Messages loaded, but the read state could not be updated. Retry below.'
+            );
         }
-      } catch {
-        if (active) setMessageError('Messages loaded, but the read state could not be updated. Retry below.');
-      }
-    }).catch((error: unknown) => {
-      if (active) setMessageError(error instanceof Error ? error.message : 'Unable to load messages');
-    }).finally(() => {
-      if (active) setLoadingMessages(false);
-    });
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setMessageError(error instanceof Error ? error.message : 'Unable to load messages');
+      })
+      .finally(() => {
+        if (active) setLoadingMessages(false);
+      });
 
     return () => {
       active = false;
@@ -306,9 +355,8 @@ export default function MessagesPage() {
   }, [selectedId, isAuthenticated, loadConversations, messageLoadAttempt]);
 
   const selectedConversation = conversations.find((conversation) => conversation.id === selectedId);
-  const participant = selectedConversation && user?.id
-    ? otherParticipant(selectedConversation, user.id)
-    : undefined;
+  const participant =
+    selectedConversation && user?.id ? otherParticipant(selectedConversation, user.id) : undefined;
 
   const selectConversation = (conversationId: string) => {
     setSelectedId(conversationId);
@@ -348,12 +396,14 @@ export default function MessagesPage() {
       failedMessageRef.current = null;
       setPendingMessage(null);
       setMessages((current) => upsertMessage(current, message));
-      setInputValue((current) => current.trim() === content ? '' : current);
+      setInputValue((current) => (current.trim() === content ? '' : current));
       void loadConversations(true);
     } catch (error) {
       failedMessageRef.current = { content, clientMessageId };
       setPendingMessage({ content, clientMessageId, status: 'failed' });
-      setMessageError(error instanceof Error ? error.message : 'Unable to send message. Retry to safely resend.');
+      setMessageError(
+        error instanceof Error ? error.message : 'Unable to send message. Retry to safely resend.'
+      );
     } finally {
       setIsSending(false);
     }
@@ -364,9 +414,8 @@ export default function MessagesPage() {
     if (!selectedId || !user?.id || !inputValue.trim() || isSending) return;
     const content = inputValue.trim();
     const failed = failedMessageRef.current;
-    const clientMessageId = failed?.content === content
-      ? failed.clientMessageId
-      : crypto.randomUUID();
+    const clientMessageId =
+      failed?.content === content ? failed.clientMessageId : crypto.randomUUID();
     await sendContent(content, clientMessageId);
   };
 
@@ -397,7 +446,12 @@ export default function MessagesPage() {
   };
 
   if (isAuthLoading) {
-    return <div className="flex min-h-[50vh] items-center justify-center" role="status"><Loader className="animate-spin" /><span className="ml-3">Restoring your session...</span></div>;
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center" role="status">
+        <Loader className="animate-spin" />
+        <span className="ml-3">Restoring your session...</span>
+      </div>
+    );
   }
 
   if (!isAuthenticated || !user) {
@@ -406,7 +460,10 @@ export default function MessagesPage() {
         <MessageCircle className="mx-auto h-10 w-10 text-primary-600" />
         <h1 className="mt-4 text-2xl font-bold text-neutral-900">Sign in to view messages</h1>
         <p className="mt-2 text-neutral-600">Your conversations are private to your account.</p>
-        <button onClick={() => router.push('/login')} className="mt-5 rounded-lg bg-primary-600 px-5 py-2.5 font-semibold text-white hover:bg-primary-700">
+        <button
+          onClick={() => router.push('/login')}
+          className="mt-5 rounded-lg bg-primary-600 px-5 py-2.5 font-semibold text-white hover:bg-primary-700"
+        >
           Go to login
         </button>
       </section>
@@ -419,10 +476,16 @@ export default function MessagesPage() {
         <h1 className="text-3xl font-bold text-neutral-900">Messages</h1>
         <p className="mt-1 text-neutral-600">{totalConversations} conversations</p>
       </header>
-      {socketError && <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">{socketError}</p>}
+      {socketError && (
+        <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+          {socketError}
+        </p>
+      )}
 
       <div className="grid min-h-[65vh] grid-cols-1 gap-4 overflow-hidden rounded-2xl border border-neutral-200 bg-white lg:h-[700px] lg:min-h-0 lg:grid-cols-3">
-        <aside className={`${selectedId ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-neutral-200 lg:col-span-1 lg:border-r`}>
+        <aside
+          className={`${selectedId ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-neutral-200 lg:col-span-1 lg:border-r`}
+        >
           <div className="border-b border-neutral-200 p-4">
             <h2 className="font-bold text-neutral-900">Conversations</h2>
             <label className="mt-3 flex items-center gap-2 rounded-lg border border-neutral-300 px-3 py-2 focus-within:ring-2 focus-within:ring-primary-100">
@@ -439,12 +502,18 @@ export default function MessagesPage() {
           </div>
           {loadingConversations ? (
             <div className="flex flex-1 items-center justify-center text-neutral-600" role="status">
-              <Loader className="animate-spin" /><span className="ml-2">Loading conversations...</span>
+              <Loader className="animate-spin" />
+              <span className="ml-2">Loading conversations...</span>
             </div>
           ) : listError ? (
             <div className="p-5 text-center">
-              <p className="text-sm text-red-700" role="alert">{listError}</p>
-              <button onClick={() => void loadConversations()} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-50">
+              <p className="text-sm text-red-700" role="alert">
+                {listError}
+              </p>
+              <button
+                onClick={() => void loadConversations()}
+                className="mt-3 inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-50"
+              >
                 <RefreshCw size={16} /> Retry
               </button>
             </div>
@@ -452,7 +521,9 @@ export default function MessagesPage() {
             <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
               <MessageCircle className="h-9 w-9 text-neutral-400" />
               <p className="mt-3 font-semibold text-neutral-900">No conversations yet</p>
-              <p className="mt-1 text-sm text-neutral-600">Start a conversation from a property, marketplace item, or roommate profile.</p>
+              <p className="mt-1 text-sm text-neutral-600">
+                Start a conversation from a property, marketplace item, or roommate profile.
+              </p>
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -467,15 +538,31 @@ export default function MessagesPage() {
                   >
                     <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 font-semibold text-primary-800">
                       {initials(person?.name)}
-                      {person && onlineUserIds.includes(person.id) && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500" aria-label="Online" />}
+                      {person && onlineUserIds.includes(person.id) && (
+                        <span
+                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500"
+                          aria-label="Online"
+                        />
+                      )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-neutral-900">{person?.name || 'Student'}</span>
-                      <span className="block truncate text-xs text-neutral-600">{conversation.lastMessage?.content || conversation.context?.title || 'Conversation started'}</span>
-                      <span className="mt-1 block text-xs text-neutral-500">{messageTime(conversation.updatedAt)}</span>
+                      <span className="block truncate text-sm font-semibold text-neutral-900">
+                        {person?.name || 'Student'}
+                      </span>
+                      <span className="block truncate text-xs text-neutral-600">
+                        {conversation.lastMessage?.content ||
+                          conversation.context?.title ||
+                          'Conversation started'}
+                      </span>
+                      <span className="mt-1 block text-xs text-neutral-500">
+                        {messageTime(conversation.updatedAt)}
+                      </span>
                     </span>
                     {conversation.unreadCount > 0 && (
-                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-600 px-1 text-xs font-semibold text-white" aria-label={`${conversation.unreadCount} unread messages`}>
+                      <span
+                        className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-600 px-1 text-xs font-semibold text-white"
+                        aria-label={`${conversation.unreadCount} unread messages`}
+                      >
                         {conversation.unreadCount}
                       </span>
                     )}
@@ -484,7 +571,11 @@ export default function MessagesPage() {
               })}
               {conversations.length < totalConversations && (
                 <div className="p-3 text-center">
-                  <button disabled={loadingMoreConversations} onClick={() => void loadMoreConversations()} className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50">
+                  <button
+                    disabled={loadingMoreConversations}
+                    onClick={() => void loadMoreConversations()}
+                    className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50"
+                  >
                     {loadingMoreConversations ? 'Loading...' : 'Load more conversations'}
                   </button>
                 </div>
@@ -493,7 +584,9 @@ export default function MessagesPage() {
           )}
         </aside>
 
-        <div className={`${selectedId ? 'flex' : 'hidden lg:flex'} min-h-[65vh] min-w-0 flex-col lg:col-span-2 lg:min-h-0`}>
+        <div
+          className={`${selectedId ? 'flex' : 'hidden lg:flex'} min-h-[65vh] min-w-0 flex-col lg:col-span-2 lg:min-h-0`}
+        >
           {!selectedId ? (
             <div className="hidden flex-1 flex-col items-center justify-center p-6 text-center text-neutral-600 lg:flex">
               <MessageCircle className="h-10 w-10 text-neutral-300" />
@@ -502,21 +595,35 @@ export default function MessagesPage() {
           ) : (
             <>
               <header className="flex min-w-0 items-center gap-3 border-b border-neutral-200 p-4">
-                <button onClick={() => selectConversation('')} className="rounded-lg p-2 text-neutral-600 hover:bg-neutral-100 lg:hidden" aria-label="Back to conversations">
+                <button
+                  onClick={() => selectConversation('')}
+                  className="rounded-lg p-2 text-neutral-600 hover:bg-neutral-100 lg:hidden"
+                  aria-label="Back to conversations"
+                >
                   <ArrowLeft size={20} />
                 </button>
-                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 font-semibold text-primary-800">{initials(participant?.name)}</span>
+                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 font-semibold text-primary-800">
+                  {initials(participant?.name)}
+                </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="truncate font-bold text-neutral-900">{participant?.name || 'Conversation'}</h2>
+                  <h2 className="truncate font-bold text-neutral-900">
+                    {participant?.name || 'Conversation'}
+                  </h2>
                   <p className="text-xs text-neutral-600">
-                    {participant && onlineUserIds.includes(participant.id) ? 'Online' : typingUserIds.length > 0 ? 'Typing…' : ' '}
+                    {participant && onlineUserIds.includes(participant.id)
+                      ? 'Online'
+                      : typingUserIds.length > 0
+                        ? 'Typing…'
+                        : ' '}
                   </p>
                 </div>
                 {selectedConversation?.context && (
                   <Link
-                    href={selectedConversation.context.type === 'listing'
-                      ? `/leasing/${selectedConversation.context.resourceId}`
-                      : `/${selectedConversation.context.type === 'marketplace' ? 'marketplace' : 'roommates'}/${selectedConversation.context.resourceId}`}
+                    href={
+                      selectedConversation.context.type === 'listing'
+                        ? `/leasing/${selectedConversation.context.resourceId}`
+                        : `/${selectedConversation.context.type === 'marketplace' ? 'marketplace' : 'roommates'}/${selectedConversation.context.resourceId}`
+                    }
                     className="hidden max-w-40 truncate text-sm font-medium text-primary-700 hover:underline sm:block"
                     title={selectedConversation.context.title}
                   >
@@ -527,8 +634,13 @@ export default function MessagesPage() {
 
               {messageError && (
                 <div className="flex items-start justify-between gap-3 border-b border-red-100 bg-red-50 px-4 py-3">
-                  <p className="text-sm text-red-800" role="alert">{messageError}</p>
-                  <button onClick={retryMessages} className="flex-shrink-0 text-sm font-semibold text-red-800 underline">
+                  <p className="text-sm text-red-800" role="alert">
+                    {messageError}
+                  </p>
+                  <button
+                    onClick={retryMessages}
+                    className="flex-shrink-0 text-sm font-semibold text-red-800 underline"
+                  >
                     {failedMessageRef.current ? 'Retry send' : 'Retry'}
                   </button>
                 </div>
@@ -536,36 +648,62 @@ export default function MessagesPage() {
 
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
                 {loadingMessages ? (
-                  <div className="flex flex-1 items-center justify-center text-neutral-600" role="status">
-                    <Loader className="animate-spin" /><span className="ml-2">Loading messages...</span>
+                  <div
+                    className="flex flex-1 items-center justify-center text-neutral-600"
+                    role="status"
+                  >
+                    <Loader className="animate-spin" />
+                    <span className="ml-2">Loading messages...</span>
                   </div>
                 ) : (
                   <div className="mt-auto space-y-4" aria-live="polite">
                     {hasMore && (
                       <div className="text-center">
-                        <button disabled={loadingOlder} onClick={() => void loadOlderMessages()} className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50">
+                        <button
+                          disabled={loadingOlder}
+                          onClick={() => void loadOlderMessages()}
+                          className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+                        >
                           {loadingOlder ? 'Loading...' : 'Load older messages'}
                         </button>
                       </div>
                     )}
                     {messages.length === 0 ? (
-                      <p className="py-8 text-center text-sm text-neutral-500">No messages yet. Send the first message.</p>
-                    ) : messages.map((message) => {
-                      const own = message.senderId === user.id;
-                      const readAt = participant?.lastReadAt ? new Date(participant.lastReadAt).getTime() : 0;
-                      const isRead = own && readAt >= new Date(message.createdAt).getTime();
-                      return (
-                        <div key={message.id} className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
-                          <div className={`max-w-[85%] break-words rounded-2xl px-4 py-2.5 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-primary-600 text-white' : 'rounded-bl-sm bg-neutral-100 text-neutral-900'}`}>
-                            <p className="whitespace-pre-wrap text-sm">{message.content}</p>
-                            <time className={`mt-1 block text-right text-[11px] ${own ? 'text-primary-100' : 'text-neutral-500'}`} dateTime={new Date(message.createdAt).toISOString()}>
-                              {messageTime(message.createdAt)}
-                            </time>
-                            {own && <span className="block text-right text-[10px] text-primary-100">{isRead ? 'Read' : 'Sent'}</span>}
+                      <p className="py-8 text-center text-sm text-neutral-500">
+                        No messages yet. Send the first message.
+                      </p>
+                    ) : (
+                      messages.map((message) => {
+                        const own = message.senderId === user.id;
+                        const readAt = participant?.lastReadAt
+                          ? new Date(participant.lastReadAt).getTime()
+                          : 0;
+                        const isRead = own && readAt >= new Date(message.createdAt).getTime();
+                        return (
+                          <div
+                            key={message.id}
+                            className={`flex ${own ? 'justify-end' : 'justify-start'}`}
+                          >
+                            <div
+                              className={`max-w-[85%] break-words rounded-2xl px-4 py-2.5 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-primary-600 text-white' : 'rounded-bl-sm bg-neutral-100 text-neutral-900'}`}
+                            >
+                              <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+                              <time
+                                className={`mt-1 block text-right text-[11px] ${own ? 'text-primary-100' : 'text-neutral-500'}`}
+                                dateTime={new Date(message.createdAt).toISOString()}
+                              >
+                                {messageTime(message.createdAt)}
+                              </time>
+                              {own && (
+                                <span className="block text-right text-[10px] text-primary-100">
+                                  {isRead ? 'Read' : 'Sent'}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                     {pendingMessage && (
                       <div className="flex justify-end">
                         <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary-600 px-4 py-2.5 text-white sm:max-w-[70%]">
@@ -574,7 +712,12 @@ export default function MessagesPage() {
                             {pendingMessage.status === 'pending' ? 'Sending…' : 'Not sent'}
                           </span>
                           {pendingMessage.status === 'failed' && (
-                            <button type="button" disabled={isSending} onClick={retryMessages} className="mt-1 block ml-auto text-xs font-semibold underline disabled:opacity-50">
+                            <button
+                              type="button"
+                              disabled={isSending}
+                              onClick={retryMessages}
+                              className="mt-1 block ml-auto text-xs font-semibold underline disabled:opacity-50"
+                            >
                               Retry
                             </button>
                           )}
@@ -585,7 +728,10 @@ export default function MessagesPage() {
                 )}
               </div>
 
-              <form onSubmit={handleSend} className="flex gap-2 border-t border-neutral-200 p-3 sm:p-4">
+              <form
+                onSubmit={handleSend}
+                className="flex gap-2 border-t border-neutral-200 p-3 sm:p-4"
+              >
                 <input
                   type="text"
                   value={inputValue}
@@ -595,7 +741,12 @@ export default function MessagesPage() {
                   aria-label="Message"
                   className="min-w-0 flex-1 rounded-lg border border-neutral-300 px-4 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
                 />
-                <button type="submit" disabled={!inputValue.trim() || isSending} aria-label="Send message" className="flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2.5 font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50">
+                <button
+                  type="submit"
+                  disabled={!inputValue.trim() || isSending}
+                  aria-label="Send message"
+                  className="flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2.5 font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   {isSending ? <Loader size={18} className="animate-spin" /> : <Send size={18} />}
                   <span className="hidden sm:inline">Send</span>
                 </button>

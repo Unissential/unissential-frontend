@@ -67,7 +67,6 @@ export const HostProfileCard: React.FC<HostProfileCardProps> = ({ host, listingI
             <p className="text-sm text-neutral-600">{host.joinedDate}</p>
           </div>
         </div>
-
       </div>
 
       {/* Bio */}
@@ -130,7 +129,11 @@ export const HostProfileCard: React.FC<HostProfileCardProps> = ({ host, listingI
         <MessageCircle size={18} />
         {isStartingChat ? 'Opening conversation...' : 'Message Host'}
       </motion.button>
-      {chatError && <p role="alert" className="mt-3 text-sm text-red-700">{chatError}</p>}
+      {chatError && (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {chatError}
+        </p>
+      )}
     </motion.div>
   );
 };

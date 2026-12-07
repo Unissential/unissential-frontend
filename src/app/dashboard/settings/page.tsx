@@ -46,7 +46,8 @@ export default function SettingsPage() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferencesDTO | null>(null);
+  const [notificationPreferences, setNotificationPreferences] =
+    useState<NotificationPreferencesDTO | null>(null);
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(true);
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
@@ -100,7 +101,9 @@ export default function SettingsPage() {
     setIsSavingPreferences(true);
     setPreferencesError(null);
     try {
-      setNotificationPreferences(await notificationService.updatePreferences(notificationPreferences));
+      setNotificationPreferences(
+        await notificationService.updatePreferences(notificationPreferences)
+      );
       addToast('Notification preferences updated', 'success');
     } catch (error) {
       setPreferencesError(error instanceof Error ? error.message : 'Failed to update preferences');
@@ -224,33 +227,49 @@ export default function SettingsPage() {
           <Bell size={20} className="text-neutral-700" />
           <div>
             <h2 className="text-xl font-bold text-neutral-900">Notification Preferences</h2>
-            <p className="mt-1 text-sm text-neutral-600">Choose which in-app alerts you want to receive.</p>
+            <p className="mt-1 text-sm text-neutral-600">
+              Choose which in-app alerts you want to receive.
+            </p>
           </div>
         </div>
         {preferencesError && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
             {preferencesError}
             {!notificationPreferences && (
-              <button type="button" onClick={() => void loadNotificationPreferences()} className="ml-2 font-semibold underline">
+              <button
+                type="button"
+                onClick={() => void loadNotificationPreferences()}
+                className="ml-2 font-semibold underline"
+              >
                 Retry
               </button>
             )}
           </div>
         )}
         {isLoadingPreferences ? (
-          <p role="status" className="text-sm text-neutral-600">Loading preferences...</p>
+          <p role="status" className="text-sm text-neutral-600">
+            Loading preferences...
+          </p>
         ) : notificationPreferences ? (
           <>
             <div className="space-y-3">
               {notificationPreferenceItems.map(({ key, label }) => (
-                <label key={key} className="flex min-h-14 items-center justify-between gap-4 rounded-lg border border-neutral-200 bg-white p-4">
+                <label
+                  key={key}
+                  className="flex min-h-14 items-center justify-between gap-4 rounded-lg border border-neutral-200 bg-white p-4"
+                >
                   <span className="font-medium text-neutral-900">{label}</span>
                   <input
                     type="checkbox"
                     checked={notificationPreferences[key]}
-                    onChange={(event) => setNotificationPreferences((current) =>
-                      current ? { ...current, [key]: event.target.checked } : current
-                    )}
+                    onChange={(event) =>
+                      setNotificationPreferences((current) =>
+                        current ? { ...current, [key]: event.target.checked } : current
+                      )
+                    }
                     aria-label={`${label} notifications`}
                     className="h-5 w-5 accent-primary-600"
                   />
@@ -285,7 +304,8 @@ export default function SettingsPage() {
       >
         <h2 className="text-lg font-bold text-neutral-900">Edit Profile</h2>
         <p className="text-sm text-neutral-600">
-          Name, bio, and profile picture URL can be updated. Email, university, password changes, and account deletion are not supported here.
+          Name, bio, and profile picture URL can be updated. Email, university, password changes,
+          and account deletion are not supported here.
         </p>
 
         {isEditing ? (
@@ -317,7 +337,9 @@ export default function SettingsPage() {
                   <input
                     type={field.type || 'text'}
                     readOnly={field.key === 'email' || field.key === 'university'}
-                    placeholder={field.key === 'profilePicture' ? 'https://example.com/photo.jpg' : undefined}
+                    placeholder={
+                      field.key === 'profilePicture' ? 'https://example.com/photo.jpg' : undefined
+                    }
                     value={profileData[field.key as keyof typeof profileData]}
                     onChange={(e) =>
                       setProfileData({

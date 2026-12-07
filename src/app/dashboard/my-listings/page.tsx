@@ -155,7 +155,9 @@ function MyListingsContent() {
                     <div className="text-lg font-bold text-indigo-600">${listing.price}/mo</div>
                     <div className="flex items-center gap-2 text-sm">
                       <Eye size={16} className="text-neutral-600" />
-                      <span className="text-neutral-700 font-medium">{listing.views ?? 0} views</span>
+                      <span className="text-neutral-700 font-medium">
+                        {listing.views ?? 0} views
+                      </span>
                     </div>
                   </div>
                 </div>

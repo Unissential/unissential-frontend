@@ -14,7 +14,10 @@ import { listingService } from '@/services/api/listing.service';
 import { ListingDTO, ListingPayload } from '@/types/api';
 
 const imageUrlsSchema = z.string().superRefine((value, context) => {
-  const urls = value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const urls = value
+    .split(/\r?\n/)
+    .map((url) => url.trim())
+    .filter(Boolean);
   if (urls.length > 10) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Maximum 10 image URLs' });
   }
@@ -28,19 +31,19 @@ const imageUrlsSchema = z.string().superRefine((value, context) => {
       }
     })
   ) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Every image must be a valid HTTP(S) URL' });
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Every image must be a valid HTTP(S) URL',
+    });
   }
 });
 
 const coordinateSchema = (minimum: number, maximum: number, label: string) =>
-  z.string().refine(
-    (value) => {
-      if (!value.trim()) return true;
-      const coordinate = Number(value);
-      return Number.isFinite(coordinate) && coordinate >= minimum && coordinate <= maximum;
-    },
-    `${label} must be between ${minimum} and ${maximum}`
-  );
+  z.string().refine((value) => {
+    if (!value.trim()) return true;
+    const coordinate = Number(value);
+    return Number.isFinite(coordinate) && coordinate >= minimum && coordinate <= maximum;
+  }, `${label} must be between ${minimum} and ${maximum}`);
 
 const listingFormSchema = z
   .object({
@@ -57,9 +60,15 @@ const listingFormSchema = z
     petFriendly: z.boolean(),
     isAvailable: z.boolean(),
     amenities: z.string().superRefine((value, context) => {
-      const amenities = value.split(',').map((amenity) => amenity.trim()).filter(Boolean);
+      const amenities = value
+        .split(',')
+        .map((amenity) => amenity.trim())
+        .filter(Boolean);
       if (amenities.length > 30 || amenities.some((amenity) => amenity.length > 80)) {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: 'Use up to 30 amenities of 80 characters or less' });
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Use up to 30 amenities of 80 characters or less',
+        });
       }
     }),
     images: imageUrlsSchema,
@@ -69,9 +78,7 @@ const listingFormSchema = z
   })
   .refine(
     (value) =>
-      !value.availableFrom ||
-      !value.availableTo ||
-      value.availableFrom <= value.availableTo,
+      !value.availableFrom || !value.availableTo || value.availableFrom <= value.availableTo,
     {
       message: 'Availability end must be on or after availability start',
       path: ['availableTo'],
@@ -127,8 +134,7 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
       images: listing?.images.join('\n') ?? '',
       availableFrom: toDateInput(listing?.availableFrom),
       availableTo: toDateInput(listing?.availableTo),
-      leaseDuration:
-        (listing?.leaseDuration as ListingFormData['leaseDuration'] | null) ?? '',
+      leaseDuration: (listing?.leaseDuration as ListingFormData['leaseDuration'] | null) ?? '',
     },
   });
 
@@ -166,7 +172,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
         isEditing && listing
           ? await listingService.updateListing(listing.id, payload)
           : await listingService.createListing(payload);
-      addToast(isEditing ? 'Listing updated successfully' : 'Listing created successfully', 'success');
+      addToast(
+        isEditing ? 'Listing updated successfully' : 'Listing created successfully',
+        'success'
+      );
       router.push(`/leasing/${savedListing.id}`);
     } catch (submitError) {
       const message = submitError instanceof Error ? submitError.message : 'Failed to save listing';
@@ -217,7 +226,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
           animate={{ opacity: 1 }}
         >
           <div>
-            <label htmlFor="listing-title" className="block text-sm font-semibold text-gray-900 mb-2">
+            <label
+              htmlFor="listing-title"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
               Title *
             </label>
             <input
@@ -230,7 +242,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
           </div>
 
           <div>
-            <label htmlFor="listing-description" className="block text-sm font-semibold text-gray-900 mb-2">
+            <label
+              htmlFor="listing-description"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
               Description *
             </label>
             <textarea
@@ -247,7 +262,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="listing-price" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-price"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Monthly rent *
               </label>
               <input
@@ -261,7 +279,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               {errors.price && <p className="mt-1 text-sm text-red-600">{errors.price.message}</p>}
             </div>
             <div>
-              <label htmlFor="listing-location" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-location"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Location *
               </label>
               <input
@@ -275,7 +296,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               )}
             </div>
             <div>
-              <label htmlFor="listing-university" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-university"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Nearby university
               </label>
               <input
@@ -286,7 +310,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               />
             </div>
             <div>
-              <label htmlFor="listing-lease-duration" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-lease-duration"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Lease duration
               </label>
               <select
@@ -302,7 +329,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               </select>
             </div>
             <div>
-              <label htmlFor="listing-bedrooms" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-bedrooms"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Bedrooms *
               </label>
               <input
@@ -319,7 +349,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               )}
             </div>
             <div>
-              <label htmlFor="listing-bathrooms" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-bathrooms"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Bathrooms *
               </label>
               <input
@@ -336,7 +369,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               )}
             </div>
             <div>
-              <label htmlFor="listing-available-from" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-available-from"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Available from
               </label>
               <input
@@ -347,7 +383,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               />
             </div>
             <div>
-              <label htmlFor="listing-available-to" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-available-to"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Available through
               </label>
               <input
@@ -378,7 +417,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
           </div>
 
           <div>
-            <label htmlFor="listing-amenities" className="block text-sm font-semibold text-gray-900 mb-2">
+            <label
+              htmlFor="listing-amenities"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
               Amenities
             </label>
             <input
@@ -393,7 +435,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
           </div>
 
           <div>
-            <label htmlFor="listing-images" className="block text-sm font-semibold text-gray-900 mb-2">
+            <label
+              htmlFor="listing-images"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
               Image URLs
             </label>
             <textarea
@@ -403,14 +448,15 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               placeholder="Enter one HTTP(S) image URL per line"
               className="w-full px-4 py-2 border border-gray-300 rounded-lg"
             />
-            {errors.images && (
-              <p className="mt-1 text-sm text-red-600">{errors.images.message}</p>
-            )}
+            {errors.images && <p className="mt-1 text-sm text-red-600">{errors.images.message}</p>}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="listing-latitude" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-latitude"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Latitude (optional)
               </label>
               <input
@@ -427,7 +473,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
               )}
             </div>
             <div>
-              <label htmlFor="listing-longitude" className="block text-sm font-semibold text-gray-900 mb-2">
+              <label
+                htmlFor="listing-longitude"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
                 Longitude (optional)
               </label>
               <input

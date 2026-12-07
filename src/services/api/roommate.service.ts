@@ -36,7 +36,8 @@ export const roommateService = {
   ): Promise<{ data: RoommateProfileDTO[]; pagination: Pagination }> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     for (const [key, value] of Object.entries(filters)) {
-      if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) continue;
+      if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0))
+        continue;
       params.set(key, Array.isArray(value) ? value.join(',') : String(value));
     }
     return getPaginatedProfiles(`/roommates?${params}`);
@@ -56,7 +57,9 @@ export const roommateService = {
   },
 
   async getUserProfile(userId: string): Promise<RoommateProfileDTO> {
-    const result = await apiCall<RoommateProfileDTO>(`/roommates/user/${encodeURIComponent(userId)}`);
+    const result = await apiCall<RoommateProfileDTO>(
+      `/roommates/user/${encodeURIComponent(userId)}`
+    );
     if (result.success && result.data) return result.data;
     throw new Error(result.error || 'Failed to load roommate profile');
   },

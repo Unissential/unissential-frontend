@@ -40,8 +40,13 @@ function isCleanliness(value: string): value is NonNullable<RoommateFilters['cle
 }
 
 function isSort(value: string): value is NonNullable<RoommateFilters['sort']> {
-  return value === 'newest' || value === 'budget-asc' || value === 'budget-desc' ||
-    value === 'age-asc' || value === 'age-desc';
+  return (
+    value === 'newest' ||
+    value === 'budget-asc' ||
+    value === 'budget-desc' ||
+    value === 'age-asc' ||
+    value === 'age-desc'
+  );
 }
 
 function RoommateSaveButton({ profile }: { profile: RoommateProfileDTO }) {
@@ -57,7 +62,11 @@ function RoommateSaveButton({ profile }: { profile: RoommateProfileDTO }) {
       >
         <Heart className="w-5 h-5 text-gray-600" fill={isSaved ? 'currentColor' : 'none'} />
       </button>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -98,7 +107,8 @@ export default function RoommatesPage() {
         setProfiles(response.data);
         setPages(nextPages);
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : 'Failed to load profiles');
+        if (active)
+          setError(loadError instanceof Error ? loadError.message : 'Failed to load profiles');
       } finally {
         if (active) setIsLoading(false);
       }
@@ -131,7 +141,10 @@ export default function RoommatesPage() {
           </Link>
         </div>
 
-        <section aria-label="Roommate filters" className="bg-white p-6 rounded-xl border border-gray-200">
+        <section
+          aria-label="Roommate filters"
+          className="bg-white p-6 rounded-xl border border-gray-200"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <label className="text-sm font-semibold text-gray-900">
               Search profiles
@@ -159,7 +172,8 @@ export default function RoommatesPage() {
                 value={filters.sleepSchedule}
                 onChange={(event) => {
                   const value = event.target.value;
-                  if (value === '' || isSleepSchedule(value)) handleFilterChange('sleepSchedule', value);
+                  if (value === '' || isSleepSchedule(value))
+                    handleFilterChange('sleepSchedule', value);
                 }}
                 className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
               >
@@ -175,7 +189,8 @@ export default function RoommatesPage() {
                 value={filters.cleanliness}
                 onChange={(event) => {
                   const value = event.target.value;
-                  if (value === '' || isCleanliness(value)) handleFilterChange('cleanliness', value);
+                  if (value === '' || isCleanliness(value))
+                    handleFilterChange('cleanliness', value);
                 }}
                 className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
               >
@@ -236,7 +251,10 @@ export default function RoommatesPage() {
           </div>
           <button
             type="button"
-            onClick={() => { setFilters(initialFilters); setCurrentPage(1); }}
+            onClick={() => {
+              setFilters(initialFilters);
+              setCurrentPage(1);
+            }}
             className="mt-4 text-sm font-medium text-indigo-700 hover:text-indigo-900"
           >
             Reset filters
@@ -250,8 +268,13 @@ export default function RoommatesPage() {
           </div>
         ) : error ? (
           <div className="text-center py-12">
-            <p role="alert" className="text-red-600">{error}</p>
-            <button onClick={() => setReload((value) => value + 1)} className="mt-3 text-indigo-700 underline">
+            <p role="alert" className="text-red-600">
+              {error}
+            </p>
+            <button
+              onClick={() => setReload((value) => value + 1)}
+              className="mt-3 text-indigo-700 underline"
+            >
               Retry
             </button>
           </div>
@@ -263,7 +286,10 @@ export default function RoommatesPage() {
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
             >
               {profiles.map((profile) => (
-                <article key={profile.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow">
+                <article
+                  key={profile.id}
+                  className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
+                >
                   <div className="h-28 bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
                     <div className="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center text-3xl font-bold text-white">
                       {profile.user.name.charAt(0).toUpperCase()}
@@ -273,12 +299,19 @@ export default function RoommatesPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h2 className="text-lg font-bold text-gray-900">{profile.user.name}</h2>
-                        <p className="text-sm text-gray-600">{profile.university}{profile.major ? ` · ${profile.major}` : ''}</p>
+                        <p className="text-sm text-gray-600">
+                          {profile.university}
+                          {profile.major ? ` · ${profile.major}` : ''}
+                        </p>
                       </div>
                       <RoommateSaveButton profile={profile} />
                     </div>
-                    <p className="mt-3 text-sm text-gray-700 line-clamp-2">{profile.bio || 'No bio provided.'}</p>
-                    <p className="mt-3 text-sm font-semibold text-gray-900">${profile.budget.toLocaleString()}/month · Age {profile.age}</p>
+                    <p className="mt-3 text-sm text-gray-700 line-clamp-2">
+                      {profile.bio || 'No bio provided.'}
+                    </p>
+                    <p className="mt-3 text-sm font-semibold text-gray-900">
+                      ${profile.budget.toLocaleString()}/month · Age {profile.age}
+                    </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-800">
                         {profile.sleepSchedule.replace('_', ' ')}
@@ -287,7 +320,12 @@ export default function RoommatesPage() {
                         {profile.cleanliness.replace('_', ' ')}
                       </span>
                       {profile.interests.slice(0, 3).map((interest) => (
-                        <span key={interest} className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700">{interest}</span>
+                        <span
+                          key={interest}
+                          className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700"
+                        >
+                          {interest}
+                        </span>
                       ))}
                     </div>
                     <Link
@@ -301,7 +339,10 @@ export default function RoommatesPage() {
               ))}
             </motion.div>
             {pages > 1 && (
-              <nav aria-label="Roommate results pages" className="flex items-center justify-center gap-4">
+              <nav
+                aria-label="Roommate results pages"
+                className="flex items-center justify-center gap-4"
+              >
                 <button
                   onClick={() => setCurrentPage((page) => page - 1)}
                   disabled={currentPage === 1}
@@ -309,7 +350,9 @@ export default function RoommatesPage() {
                 >
                   Previous
                 </button>
-                <span>Page {currentPage} of {pages}</span>
+                <span>
+                  Page {currentPage} of {pages}
+                </span>
                 <button
                   onClick={() => setCurrentPage((page) => page + 1)}
                   disabled={currentPage === pages}
@@ -323,7 +366,10 @@ export default function RoommatesPage() {
         ) : (
           <div className="text-center py-16">
             <p className="text-gray-600 mb-4">No roommate profiles match these filters.</p>
-            <button onClick={() => setFilters(initialFilters)} className="text-indigo-700 underline">
+            <button
+              onClick={() => setFilters(initialFilters)}
+              className="text-indigo-700 underline"
+            >
               Clear filters
             </button>
           </div>

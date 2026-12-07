@@ -328,7 +328,9 @@ export default function ProductDetailPage() {
               <div className="space-y-2 pt-4">
                 <button
                   onClick={() => void handleMessageSeller()}
-                  disabled={!product.isAvailable || product.seller.id === user?.id || isStartingConversation}
+                  disabled={
+                    !product.isAvailable || product.seller.id === user?.id || isStartingConversation
+                  }
                   className="w-full py-3 bg-primary-600 hover:bg-primary-700 disabled:bg-neutral-400 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   <MessageCircle size={20} />
