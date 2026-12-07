@@ -18,14 +18,25 @@ export interface UserDTO {
 }
 
 // Listing Types
+export interface ListingOwnerDTO {
+  id: string;
+  name: string;
+  university: string | null;
+  isVerified: boolean;
+  profilePicture: string | null;
+  bio: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
 export interface ListingDTO {
   id: string;
   title: string;
   description: string;
   price: number;
   location: string;
-  latitude?: number;
-  longitude?: number;
+  latitude?: number | null;
+  longitude?: number | null;
   images: string[];
   amenities: string[];
   bedrooms: number;
@@ -38,12 +49,36 @@ export interface ListingDTO {
   leaseStart?: Date;
   leaseEnd?: Date;
   petFriendly: boolean;
-  owner: UserDTO;
-  createdAt: Date;
-  updatedAt: Date;
+  owner: ListingOwnerDTO;
+  createdAt: string | Date;
+  updatedAt: string | Date;
   isAvailable?: boolean;
   views?: number;
 }
+
+export type ListingLeaseDuration = 'flexible' | '3-months' | '6-months' | '12-months';
+
+export interface ListingPayload {
+  title: string;
+  description: string;
+  price: number;
+  location: string;
+  university?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  images?: string[];
+  amenities?: string[];
+  bedrooms: number;
+  bathrooms: number;
+  furnished?: boolean;
+  availableFrom?: string | null;
+  availableTo?: string | null;
+  leaseDuration?: ListingLeaseDuration;
+  isAvailable?: boolean;
+  petFriendly?: boolean;
+}
+
+export type UpdateListingPayload = Partial<ListingPayload>;
 
 // Marketplace Product Types
 export interface MarketplaceProductDTO {
@@ -64,57 +99,78 @@ export interface MarketplaceProductDTO {
 // Roommate Profile Types
 export interface RoommateProfileDTO {
   id: string;
-  name: string;
   age: number;
   university: string;
-  major: string;
+  major?: string | null;
   budget: number;
   interests: string[];
-  hobbies?: string[];
-  sleepSchedule: string;
-  cleanliness: string;
+  sleepSchedule: 'early_bird' | 'night_owl' | 'flexible';
+  cleanliness: 'very_clean' | 'somewhat_clean' | 'flexible';
   smoking: boolean;
   partying: boolean;
-  bio?: string;
-  user: UserDTO;
+  bio?: string | null;
+  user: {
+    id: string;
+    name: string;
+    university: string;
+    isVerified: boolean;
+    profilePicture: string | null;
+    bio: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  };
   createdAt: Date;
   updatedAt: Date;
-  photo?: string;
-  photos?: string[];
-  gender?: string;
-  location?: string;
-  moveInDate?: string;
-  leaseLength?: string;
-  cleanlinessLevel?: string;
-  pets?: { allowed: boolean; types: string[] };
-  studyHabits?: string;
-  workSchedule?: string;
-  socialLevel?: string;
-  guestPolicy?: string;
-  noise?: string;
-  kitchen?: string;
-  bathroom?: string;
-  isFavorite?: boolean;
-  joinedDate?: string;
-  responseRate?: number;
+}
+
+export interface CreateRoommateProfilePayload {
+  age: number;
+  major?: string;
+  budget: number;
+  interests: string[];
+  sleepSchedule: 'early_bird' | 'night_owl' | 'flexible';
+  cleanliness: 'very_clean' | 'somewhat_clean' | 'flexible';
+  smoking?: boolean;
+  partying?: boolean;
+  bio?: string;
 }
 
 // Message Types
 export interface MessageDTO {
   id: string;
+  clientMessageId: string | null;
   content: string;
   senderId: string;
   senderName: string;
+  senderProfilePicture: string | null;
   conversationId: string;
-  createdAt: Date;
+  createdAt: string | Date;
 }
 
 // Conversation Types
+export type ConversationContextType = 'marketplace' | 'listing' | 'roommate';
+
+export interface ConversationContextDTO {
+  type: ConversationContextType;
+  resourceId: string;
+  title: string;
+}
+
+export interface MessagingParticipantDTO {
+  id: string;
+  name: string;
+  isVerified: boolean;
+  profilePicture: string | null;
+  lastReadAt: string | Date | null;
+}
+
 export interface ConversationDTO {
   id: string;
-  participants: UserDTO[];
-  lastMessage?: MessageDTO;
-  updatedAt: Date;
+  participants: MessagingParticipantDTO[];
+  context: ConversationContextDTO | null;
+  lastMessage: MessageDTO | null;
+  unreadCount: number;
+  updatedAt: string | Date;
 }
 
 // Notification Types
@@ -122,10 +178,18 @@ export interface NotificationDTO {
   id: string;
   title: string;
   message: string;
-  type: 'message' | 'tour' | 'listing' | 'roommate' | 'product';
+  type: 'message' | 'tour' | 'listing' | 'roommate' | 'product' | 'account';
   isRead: boolean;
-  createdAt: Date;
-  updatedAt: Date;
+  href: string | null;
+  createdAt: string | Date;
+}
+
+export interface NotificationPreferencesDTO {
+  messages: boolean;
+  tours: boolean;
+  listings: boolean;
+  roommates: boolean;
+  products: boolean;
 }
 
 // Saved Item Types

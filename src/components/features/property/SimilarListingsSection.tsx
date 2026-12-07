@@ -3,10 +3,10 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ListingCard } from '@/components/features/leasing/ListingCard';
-import { Listing } from '@/types/listing';
+import { ListingDTO } from '@/types/api';
 
 interface SimilarListingsSectionProps {
-  listings: Listing[];
+  listings: ListingDTO[];
 }
 
 export const SimilarListingsSection: React.FC<SimilarListingsSectionProps> = ({ listings }) => {

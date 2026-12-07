@@ -55,9 +55,12 @@ export const API_ENDPOINTS = {
   // Chat endpoints
   chat: {
     conversations: '/chat/conversations',
+    conversation: (conversationId: string) => `/chat/conversations/${conversationId}`,
     messages: (conversationId: string) => `/chat/conversations/${conversationId}/messages`,
     sendMessage: (conversationId: string) => `/chat/conversations/${conversationId}/messages`,
+    markRead: (conversationId: string) => `/chat/conversations/${conversationId}/read`,
     createConversation: '/chat/conversations',
+    unreadCount: '/chat/conversations/unread-count',
   },
 
   // Upload endpoints

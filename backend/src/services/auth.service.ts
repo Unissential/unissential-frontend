@@ -2,8 +2,9 @@ import { createHash, randomBytes } from 'crypto';
 import { Prisma, User } from '@prisma/client';
 import prisma from '@/config/database';
 import { comparePassword, generateToken, generateVerificationToken, hashPassword, verifyToken } from '@/utils/auth';
-import { LoginPayload, SignupPayload, UserDTO } from '@/types';
+import { LoginPayload, NotificationDTO, SignupPayload, UserDTO } from '@/types';
 import { assertEmailTransport, sendVerificationEmail } from './verification-email.service';
+import { NotificationService } from './notification.service';
 
 const VERIFICATION_LIFETIME = 24 * 60 * 60 * 1000;
 const RESEND_COOLDOWN = 60 * 1000;
@@ -79,7 +80,7 @@ export class AuthService {
     return { token, user: formatUser(user), expiresAt: new Date(claims.exp * 1000) };
   }
 
-  static async verifyEmail(token: string) {
+  static async verifyEmail(token: string): Promise<{ user: UserDTO; notification: NotificationDTO }> {
     const hash = hashAuthToken(token);
     return prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { verificationToken: hash } });
@@ -94,7 +95,11 @@ export class AuthService {
         data: { isVerified: true, verificationToken: null, verificationExpires: null },
       });
       if (result.count !== 1) throw new Error('Invalid or expired verification token');
-      return formatUser({ ...user, isVerified: true });
+      const notification = await NotificationService.createAccountVerification(tx, user.id);
+      return {
+        user: formatUser({ ...user, isVerified: true }),
+        notification,
+      };
     });
   }
 

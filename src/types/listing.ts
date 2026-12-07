@@ -29,10 +29,11 @@ export interface FilterOptions {
   maxPrice?: number;
   bedrooms?: number;
   bathrooms?: number;
+  amenities?: string[];
   petFriendly?: boolean;
   furnished?: boolean;
   leaseDuration?: 'flexible' | '3-months' | '6-months' | '12-months';
-  isAvailable?: boolean;
+  isAvailable?: boolean | 'all';
   sort?: 'newest' | 'price-asc' | 'price-desc';
 }
 

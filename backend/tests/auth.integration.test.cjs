@@ -99,6 +99,9 @@ test('database-backed authentication, verification, session security and throttl
     assert.equal((await request('/auth/verify-email', 'POST', { token })).status, 400);
     assert.equal((await request('/auth/verify-email', 'POST', { token: resentToken })).status, 200);
     assert.equal((await request('/auth/verify-email', 'POST', { token: resentToken })).status, 400);
+    assert.equal(await prisma.notification.count({
+      where: { userId: user.id, eventKey: `account:verified:${user.id}`, type: 'account' },
+    }), 1);
     await prisma.authSession.update({
       where: { id: createHash('sha256').update(unverifiedSessionId).digest('hex') },
       data: { expiresAt: new Date(Date.now() - 1000) },

@@ -1,7 +1,11 @@
 import { Response } from 'express';
 import { AuthRequest } from '@/middleware';
 import { RoommateService } from '@/services/roommate.service';
-import { CreateRoommateProfilePayload } from '@/validations';
+import {
+  CreateRoommateProfilePayload,
+  roommateSearchQuerySchema,
+  UpdateRoommateProfilePayload,
+} from '@/validations';
 import { respondToServiceError } from '@/utils/safe-errors';
 import { getPagination } from '@/utils/pagination';
 
@@ -11,16 +15,18 @@ export class RoommateController {
    */
   static async getAll(req: AuthRequest, res: Response) {
     try {
-      const pagination = getPagination(req, res, 10);
-      if (!pagination) return;
-      const { page, limit } = pagination;
-
-      const filters = {
-        university: req.query.university as string,
-        minBudget: req.query.minBudget ? parseInt(req.query.minBudget as string) : undefined,
-        maxBudget: req.query.maxBudget ? parseInt(req.query.maxBudget as string) : undefined,
-        sleepSchedule: req.query.sleepSchedule as string,
-      };
+      const parsed = roommateSearchQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid roommate search parameters',
+          details: parsed.error.issues.map((issue) => ({
+            field: issue.path.join('.'),
+            message: issue.message,
+          })),
+        });
+      }
+      const { page, limit, ...filters } = parsed.data;
 
       const result = await RoommateService.getAllProfiles(page, limit, filters);
 
@@ -69,6 +75,22 @@ export class RoommateController {
   }
 
   /**
+   * GET /api/roommates/me
+   */
+  static async getMyProfile(req: AuthRequest, res: Response): Promise<void> {
+    if (!req.userId) {
+      res.status(401).json({ success: false, error: 'Unauthorized' });
+      return;
+    }
+    try {
+      const profile = await RoommateService.getUserProfile(req.userId);
+      res.status(200).json({ success: true, data: profile });
+    } catch (error) {
+      respondToServiceError(res, error, 'fetch own roommate profile');
+    }
+  }
+
+  /**
    * POST /api/roommates
    */
   static async create(req: AuthRequest, res: Response) {
@@ -105,7 +127,7 @@ export class RoommateController {
         });
       }
 
-      const payload = req.body as Partial<CreateRoommateProfilePayload>;
+      const payload = req.body as UpdateRoommateProfilePayload;
       const profile = await RoommateService.updateProfile(req.userId, payload);
 
       res.status(200).json({

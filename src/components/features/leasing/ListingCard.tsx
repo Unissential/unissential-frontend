@@ -5,11 +5,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Heart, MapPin, Bed, Bath, Calendar, Eye } from 'lucide-react';
-import { Listing } from '@/types/listing';
+import { ListingDTO } from '@/types/api';
 import { useSavedResource } from '@/hooks/useSavedResource';
 
 interface ListingCardProps {
-  listing: Listing;
+  listing: ListingDTO;
   index?: number;
 }
 
@@ -182,13 +182,9 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, index = 0 }) 
             </div>
 
             {/* View Details Button */}
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="w-full py-2.5 border border-neutral-200 hover:bg-neutral-50 text-neutral-900 font-medium text-sm rounded-lg transition-colors"
-            >
+            <span className="block w-full py-2.5 border border-neutral-200 hover:bg-neutral-50 text-neutral-900 font-medium text-sm rounded-lg transition-colors text-center">
               View Details
-            </motion.button>
+            </span>
           </div>
         </div>
       </motion.div>

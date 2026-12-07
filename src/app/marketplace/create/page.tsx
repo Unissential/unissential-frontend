@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -28,7 +28,10 @@ const productSchema = z.object({
   university: z.string().optional(),
   category: z.string().min(1, 'Select a category'),
   condition: z.enum(['like_new', 'excellent', 'good', 'fair']),
-  deliveryType: z.enum(['pickup', 'delivery', 'both']).optional(),
+  deliveryType: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.enum(['pickup', 'delivery', 'both']).optional()
+  ),
   images: z
     .array(z.string().url())
     .min(1, 'At least one image is required')
@@ -53,8 +56,13 @@ const deliveryTypes = ['pickup', 'delivery', 'both'];
 function CreateProductContent() {
   const router = useRouter();
   const { user } = useAuth();
+  const userId = user?.id;
   const { addToast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingProduct, setIsLoadingProduct] = useState(false);
+  const [productLoaded, setProductLoaded] = useState(false);
+  const [productId, setProductId] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [imageInput, setImageInput] = useState('');
 
@@ -63,6 +71,7 @@ function CreateProductContent() {
     register,
     handleSubmit,
     setValue,
+    reset,
     formState: { errors },
   } = useForm<ProductFormData>({
     resolver: zodResolver(productSchema) as any,
@@ -73,6 +82,52 @@ function CreateProductContent() {
   });
   const { field: imagesField } = useController({ control, name: 'images' });
   const imageUrls = imagesField.value ?? [];
+
+  useEffect(() => {
+    let active = true;
+    const id = new URLSearchParams(window.location.search).get('productId');
+    if (!id) {
+      setProductLoaded(true);
+      return () => {
+        active = false;
+      };
+    }
+
+    setProductId(id);
+    if (!userId) return;
+    setIsLoadingProduct(true);
+    setError(null);
+    marketplaceService
+      .getMyProductById(id)
+      .then((product) => {
+        if (!active) return;
+        reset({
+          title: product.title,
+          description: product.description,
+          price: product.price,
+          location: product.location,
+          university: product.university || '',
+          category: product.category,
+          condition: product.condition,
+          deliveryType: product.deliveryType,
+          images: product.images,
+          isAvailable: product.isAvailable,
+        });
+        setProductLoaded(true);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : 'Failed to load your product');
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingProduct(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reset, userId, loadAttempt]);
 
   const handleAddImage = () => {
     if (imageInput && imageUrls.length < 10) {
@@ -114,9 +169,11 @@ function CreateProductContent() {
         isAvailable: data.isAvailable,
       };
 
-      const product = await marketplaceService.createProduct(payload);
+      const product = productId
+        ? await marketplaceService.updateProduct(productId, payload)
+        : await marketplaceService.createProduct(payload);
 
-      addToast('Product posted successfully!', 'success');
+      addToast(productId ? 'Product updated successfully!' : 'Product posted successfully!', 'success');
       router.push(`/marketplace/${product.id}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create product';
@@ -137,15 +194,25 @@ function CreateProductContent() {
           className="mb-8"
         >
           <Link
-            href="/marketplace"
+            href={productId ? '/dashboard/my-products' : '/marketplace'}
             className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 mb-4"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Marketplace
+            {productId ? 'Back to My Products' : 'Back to Marketplace'}
           </Link>
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">Sell an Item</h1>
-          <p className="text-gray-600">Post your item and connect with buyers</p>
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">
+            {productId ? 'Edit Your Item' : 'Sell an Item'}
+          </h1>
+          <p className="text-gray-600">
+            {productId ? 'Update your marketplace listing.' : 'Post your item and connect with buyers'}
+          </p>
         </motion.div>
+
+        {isLoadingProduct && (
+          <p role="status" className="flex items-center gap-2 text-neutral-600">
+            <Loader className="h-4 w-4 animate-spin" /> Loading your product...
+          </p>
+        )}
 
         {/* Error Alert */}
         {error && (
@@ -156,6 +223,15 @@ function CreateProductContent() {
           >
             <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
             <p className="text-sm text-red-700">{error}</p>
+            {productId && !productLoaded && !isLoadingProduct && (
+              <button
+                type="button"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                className="rounded-md border border-red-300 px-3 py-1 text-sm font-medium text-red-700 hover:bg-red-100"
+              >
+                Retry loading product
+              </button>
+            )}
           </motion.div>
         )}
 
@@ -276,6 +352,11 @@ function CreateProductContent() {
             </select>
           </div>
 
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+            <input {...register('isAvailable')} type="checkbox" className="h-4 w-4 rounded border-gray-300" />
+            Available for sale
+          </label>
+
           {/* Description */}
           <div>
             <label className="block text-sm font-semibold text-gray-900 mb-2">Description *</label>
@@ -349,7 +430,7 @@ function CreateProductContent() {
           {/* Submit */}
           <motion.button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isLoadingProduct || (!!productId && !productLoaded)}
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.99 }}
             className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-400 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
@@ -357,10 +438,10 @@ function CreateProductContent() {
             {isLoading ? (
               <>
                 <Loader className="w-5 h-5 animate-spin" />
-                Posting...
+                {productId ? 'Saving...' : 'Posting...'}
               </>
             ) : (
-              'Post Item'
+              productId ? 'Save Changes' : 'Post Item'
             )}
           </motion.button>
         </motion.form>

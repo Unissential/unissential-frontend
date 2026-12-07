@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
+import { useMessaging } from '@/contexts/MessagingContext';
 
 const dashboardNavItems = [
   { href: '/dashboard', label: 'Dashboard', icon: '📊' },
@@ -21,6 +22,7 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const { unreadCount } = useMessaging();
 
   return (
     <motion.aside
@@ -55,6 +57,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               >
                 <span className="text-xl">{item.icon}</span>
                 <span className="flex-1">{item.label}</span>
+                {item.href === '/dashboard/messages' && unreadCount > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-600 px-1 text-xs font-semibold text-white" aria-label={`${unreadCount} unread messages`}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </motion.div>
             </Link>
           );

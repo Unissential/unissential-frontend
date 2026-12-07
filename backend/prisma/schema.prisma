@@ -36,6 +36,7 @@ model User {
   sentMessages        Message[] @relation("sender")
   conversations       ConversationParticipant[]
   notifications       Notification[]
+  notificationPreference NotificationPreference?
   sessions            AuthSession[]
 
   @@index([email])
@@ -172,12 +173,18 @@ model SavedRoommate {
 // Conversation model
 model Conversation {
   id            String   @id @default(cuid())
+  contextType   String?
+  contextId     String?
+  contextTitle  String?
+  dedupeKey     String?  @unique
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   // Relations
   participants  ConversationParticipant[]
   messages      Message[]
+
+  @@index([contextType, contextId])
 }
 
 // Conversation Participant (join table)
@@ -187,15 +194,18 @@ model ConversationParticipant {
   userId         String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   conversationId String
+  lastReadAt     DateTime?
 
   @@unique([userId, conversationId])
   @@index([userId])
   @@index([conversationId])
+  @@index([userId, lastReadAt])
 }
 
 // Message model
 model Message {
   id             String       @id @default(cuid())
+  clientMessageId String?
   content        String
   sender         User         @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
   senderId       String
@@ -203,8 +213,10 @@ model Message {
   conversationId String
   createdAt      DateTime     @default(now())
 
+  @@unique([conversationId, senderId, clientMessageId])
   @@index([senderId])
   @@index([conversationId])
+  @@index([conversationId, createdAt, id])
 }
 
 // Notification model
@@ -214,12 +226,28 @@ model Notification {
   message   String
   type      String   // "message" | "tour" | "listing" | "roommate" | "product"
   isRead    Boolean  @default(false)
+  eventKey  String?  @unique
+  href      String?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
   createdAt DateTime @default(now())
 
   @@index([userId])
   @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Boolean  @default(true)
+  tours     Boolean  @default(true)
+  listings  Boolean  @default(true)
+  roommates Boolean  @default(true)
+  products  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // Saved Items model

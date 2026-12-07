@@ -28,31 +28,44 @@ const item = {
 function MyProductsContent() {
   const { addToast } = useToast();
   const { user } = useAuth();
+  const userId = user?.id;
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [markingSoldId, setMarkingSoldId] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const loadProducts = async () => {
-      if (!user) return;
+      if (!userId) {
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
+      setLoadError(null);
       try {
-        const response = await marketplaceService.getUserProducts(user.id, currentPage, 12);
-        setProducts(response.data);
-        setTotalPages(response.pagination.pages);
+        const response = await marketplaceService.getMyProducts(currentPage, 12);
+        if (active) {
+          setProducts(response.data);
+          setTotalPages(response.pagination.pages);
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to load products';
-        addToast(message, 'error');
+        if (active) setLoadError(message);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
-    loadProducts();
-  }, [user, currentPage, addToast]);
+    void loadProducts();
+    return () => {
+      active = false;
+    };
+  }, [userId, currentPage, retryCount]);
 
   const handleDelete = async (productId: string) => {
     if (!confirm('Are you sure you want to delete this product?')) return;
@@ -93,7 +106,7 @@ function MyProductsContent() {
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between"
+          className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <div>
             <Link
@@ -123,6 +136,17 @@ function MyProductsContent() {
               <p className="text-gray-600">Loading your products...</p>
             </div>
           </div>
+        ) : loadError ? (
+          <div role="alert" className="space-y-4 rounded-xl border border-red-200 bg-red-50 p-5">
+            <p className="text-red-700">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+            >
+              Retry
+            </button>
+          </div>
         ) : products.length > 0 ? (
           <motion.div
             variants={container}
@@ -134,11 +158,11 @@ function MyProductsContent() {
               <motion.div
                 key={product.id}
                 variants={item}
-                className="bg-white rounded-xl border border-gray-200 p-4 flex gap-4 hover:shadow-lg transition-shadow"
+                className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-4 transition-shadow hover:shadow-lg sm:flex-row"
               >
                 {/* Image */}
-                <Link href={`/marketplace/${product.id}`} className="flex-shrink-0">
-                  <div className="relative w-32 h-32 bg-gray-200 rounded-lg overflow-hidden">
+                <Link href={`/marketplace/${product.id}`} className="w-full flex-shrink-0 sm:w-auto">
+                  <div className="relative h-48 w-full overflow-hidden rounded-lg bg-gray-200 sm:h-32 sm:w-32">
                     {product.images?.[0] ? (
                       <Image
                         src={product.images[0]}
@@ -180,7 +204,7 @@ function MyProductsContent() {
                     </div>
 
                     {/* Details */}
-                    <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
+                    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-gray-600">
                       <span>{product.category}</span>
                       <span>•</span>
                       <span>{product.condition}</span>
@@ -204,12 +228,21 @@ function MyProductsContent() {
                 </div>
 
                 {/* Price & Actions */}
-                <div className="flex flex-col items-end justify-between gap-2">
-                  <div className="text-right">
+                <div className="flex flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
+                  <div className="text-left sm:text-right">
                     <p className="text-2xl font-bold text-indigo-600">${product.price}</p>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      aria-label={`Edit ${product.title}`}
+                      href={`/marketplace/create?productId=${encodeURIComponent(product.id)}`}
+                      className="flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+                    >
+                      <Edit2 className="h-4 w-4" />
+                      Edit
+                    </Link>
+
                     <Link
                       href={`/marketplace/${product.id}`}
                       className="px-3 py-2 text-indigo-600 hover:text-indigo-700 border border-indigo-200 hover:bg-indigo-50 rounded-lg transition-colors font-medium text-sm"
@@ -231,6 +264,7 @@ function MyProductsContent() {
                     <button
                       onClick={() => handleDelete(product.id)}
                       disabled={deletingId === product.id}
+                      aria-label={`Delete ${product.title}`}
                       className="px-3 py-2 text-red-600 hover:text-red-700 border border-red-200 hover:bg-red-50 rounded-lg transition-colors font-medium text-sm disabled:opacity-50"
                     >
                       <Trash2 className="w-4 h-4" />
