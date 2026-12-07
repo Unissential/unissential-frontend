@@ -129,17 +129,20 @@ export default function NotificationsPage() {
         ...current.filter((notification) => notification.id !== event.notification.id),
       ]);
     };
+    const handleReconnect = () => void loadNotifications(1, false);
     socket.on('notification:new', handleNewNotification);
     socket.on('notification:read', handleRead);
     socket.on('notification:unread', handleUnread);
     socket.on('notification:deleted', handleDeleted);
+    socket.io.on('reconnect', handleReconnect);
     return () => {
       socket.off('notification:new', handleNewNotification);
       socket.off('notification:read', handleRead);
       socket.off('notification:unread', handleUnread);
       socket.off('notification:deleted', handleDeleted);
+      socket.io.off('reconnect', handleReconnect);
     };
-  }, [filter, isAuthenticated, typeFilter]);
+  }, [filter, isAuthenticated, loadNotifications, typeFilter]);
 
   const markRead = async (id: string) => {
     setActionId(id);
