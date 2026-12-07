@@ -1,0 +1,121 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Day 023 private Single-AZ PostgreSQL 16.16 database for Unissential development.
+
+Parameters:
+  PrivateDatabaseSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two private subnets in separate Availability Zones from the Day 023 networking stack.
+  DatabaseSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Database security group output from the Day 023 networking stack.
+  EngineVersion:
+    Type: String
+    Default: "16.16"
+    AllowedValues:
+      - "16.16"
+    Description: Pinned version; confirm account and Region availability using the RDS API before deployment.
+
+Resources:
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private database subnets in us-east-2a and us-east-2b.
+      SubnetIds:
+        Ref: PrivateDatabaseSubnets
+      Tags:
+        - Key: Environment
+          Value: development
+
+  DatabaseParameters:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: Require TLS for PostgreSQL client connections.
+      Family: postgres16
+      Parameters:
+        rds.force_ssl: "1"
+      Tags:
+        - Key: Environment
+          Value: development
+
+  MigrationCredential:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Dedicated Prisma migration login; not used by the application runtime.
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"unissential_migrator"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+      Tags:
+        - Key: Environment
+          Value: development
+        - Key: Purpose
+          Value: schema-migration
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion:
+        Ref: EngineVersion
+      DBInstanceClass: db.t4g.micro
+      DBName: unissential
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true
+      AllocatedStorage: 20
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      BackupRetentionPeriod: 7
+      CopyTagsToSnapshot: true
+      DeletionProtection: true
+      MultiAZ: false
+      PubliclyAccessible: false
+      Port: 5432
+      DBSubnetGroupName:
+        Ref: DatabaseSubnetGroup
+      DBParameterGroupName:
+        Ref: DatabaseParameters
+      VPCSecurityGroups:
+        - Ref: DatabaseSecurityGroupId
+      AutoMinorVersionUpgrade: false
+      Tags:
+        - Key: Environment
+          Value: development
+        - Key: Application
+          Value: Unissential
+
+Outputs:
+  DatabaseInstanceIdentifier:
+    Value:
+      Ref: Database
+  DatabaseEndpoint:
+    Description: Private RDS endpoint address.
+    Value:
+      Fn::GetAtt:
+        - Database
+        - Endpoint.Address
+  DatabasePort:
+    Value:
+      Fn::GetAtt:
+        - Database
+        - Endpoint.Port
+  DatabaseName:
+    Value: unissential
+  DatabaseResourceId:
+    Value:
+      Fn::GetAtt:
+        - Database
+        - DbiResourceId
+  MasterSecretArn:
+    Description: Administrative secret; do not give this credential to application workloads.
+    Value:
+      Fn::GetAtt:
+        - Database
+        - MasterUserSecret.SecretArn
+  MigrationSecretArn:
+    Description: Generated credential for the dedicated schema migration role.
+    Value:
+      Ref: MigrationCredential

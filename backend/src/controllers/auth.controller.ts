@@ -2,6 +2,7 @@ import { Response } from 'express';
 import prisma from '@/config/database';
 import { AuthRequest } from '@/middleware';
 import { AuthService } from '@/services/auth.service';
+import { broadcastNewNotification, disconnectSessionSockets } from '@/services/messaging.realtime';
 import { SignupPayload, LoginPayload } from '@/validations';
 
 const cookieOptions = {
@@ -35,7 +36,8 @@ export class AuthController {
 
   static async verifyEmail(req: AuthRequest, res: Response) {
     try {
-      const user = await AuthService.verifyEmail(req.body.token);
+      const { user, notification } = await AuthService.verifyEmail(req.body.token);
+      await broadcastNewNotification(user.id, notification);
       return res.status(200).json({ success: true, data: user, message: 'Email verified successfully' });
     } catch (error) {
       if (error instanceof Error && error.message === 'Invalid or expired verification token') {
@@ -65,6 +67,7 @@ export class AuthController {
 
   static async logout(req: AuthRequest, res: Response) {
     if (req.sessionHash) await prisma.authSession.deleteMany({ where: { id: req.sessionHash } });
+    if (req.sessionHash) disconnectSessionSockets(req.sessionHash);
     res.clearCookie('unissential_session', cookieOptions);
     return res.status(200).json({ success: true });
   }

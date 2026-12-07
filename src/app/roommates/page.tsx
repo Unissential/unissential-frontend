@@ -1,49 +1,64 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Loader, Plus, Heart } from 'lucide-react';
+import { Heart, Loader, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { Container } from '@/components/ui';
-import { roommateService } from '@/services/api/roommate.service';
+import { roommateService, RoommateFilters } from '@/services/api/roommate.service';
 import { RoommateProfileDTO } from '@/types/api';
 import { useSavedResource } from '@/hooks/useSavedResource';
-import Link from 'next/link';
 
 interface Filters {
-  searchQuery: string;
+  search: string;
   university: string;
-  minBudget: number;
-  maxBudget: number;
-  sleepSchedule: string;
+  minBudget: string;
+  maxBudget: string;
+  sleepSchedule: NonNullable<RoommateFilters['sleepSchedule']> | '';
+  cleanliness: NonNullable<RoommateFilters['cleanliness']> | '';
+  smoking: string;
+  sort: NonNullable<RoommateFilters['sort']>;
 }
 
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
+const initialFilters: Filters = {
+  search: '',
+  university: '',
+  minBudget: '',
+  maxBudget: '',
+  sleepSchedule: '',
+  cleanliness: '',
+  smoking: '',
+  sort: 'newest',
 };
 
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0 },
-};
+function isSleepSchedule(value: string): value is NonNullable<RoommateFilters['sleepSchedule']> {
+  return value === 'early_bird' || value === 'night_owl' || value === 'flexible';
+}
 
-const universities = ['MIT', 'Harvard', 'Stanford', 'UCB', 'UCLA', 'UT Austin', 'Other'];
-const sleepSchedules = ['Early Bird', 'Night Owl', 'Flexible'];
+function isCleanliness(value: string): value is NonNullable<RoommateFilters['cleanliness']> {
+  return value === 'very_clean' || value === 'somewhat_clean' || value === 'flexible';
+}
+
+function isSort(value: string): value is NonNullable<RoommateFilters['sort']> {
+  return (
+    value === 'newest' ||
+    value === 'budget-asc' ||
+    value === 'budget-desc' ||
+    value === 'age-asc' ||
+    value === 'age-desc'
+  );
+}
 
 function RoommateSaveButton({ profile }: { profile: RoommateProfileDTO }) {
   const { isSaved, isLoading, error, toggle } = useSavedResource('roommate', profile.id);
-  const name = profile.user.name;
   return (
     <div>
       <button
         onClick={() => void toggle()}
         disabled={isLoading}
-        aria-label={isSaved ? `Unsave ${name}` : `Save ${name}`}
+        aria-label={isSaved ? `Unsave ${profile.user.name}` : `Save ${profile.user.name}`}
         aria-pressed={isSaved}
-        className="p-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors"
+        className="p-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-50"
       >
         <Heart className="w-5 h-5 text-gray-600" fill={isSaved ? 'currentColor' : 'none'} />
       </button>
@@ -61,215 +76,305 @@ export default function RoommatesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [filters, setFilters] = useState<Filters>({
-    searchQuery: '',
-    university: '',
-    minBudget: 500,
-    maxBudget: 2000,
-    sleepSchedule: '',
-  });
+  const [pages, setPages] = useState(1);
+  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    let active = true;
     const loadProfiles = async () => {
       setIsLoading(true);
       setError(null);
+      const requestFilters: RoommateFilters = {
+        search: filters.search,
+        university: filters.university,
+        sleepSchedule: filters.sleepSchedule || undefined,
+        cleanliness: filters.cleanliness || undefined,
+        smoking: filters.smoking ? filters.smoking === 'true' : undefined,
+        sort: filters.sort,
+      };
+      if (filters.minBudget !== '') requestFilters.minBudget = Number(filters.minBudget);
+      if (filters.maxBudget !== '') requestFilters.maxBudget = Number(filters.maxBudget);
+
       try {
-        const response = await roommateService.getAllProfiles(currentPage, 12, {
-          search: filters.searchQuery,
-          university: filters.university,
-          minBudget: filters.minBudget,
-          maxBudget: filters.maxBudget,
-          sleepSchedule: filters.sleepSchedule,
-        });
+        const response = await roommateService.getAllProfiles(currentPage, 12, requestFilters);
+        if (!active) return;
+        const nextPages = Math.max(1, response.pagination.pages);
+        if (currentPage > nextPages) {
+          setCurrentPage(nextPages);
+          return;
+        }
         setProfiles(response.data);
-      } catch (error) {
-        setError(error instanceof Error ? error.message : 'Failed to load profiles');
+        setPages(nextPages);
+      } catch (loadError) {
+        if (active)
+          setError(loadError instanceof Error ? loadError.message : 'Failed to load profiles');
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
+    void loadProfiles();
+    return () => {
+      active = false;
+    };
+  }, [filters, currentPage, reload]);
 
-    loadProfiles();
-  }, [filters, currentPage]);
-
-  const handleFilterChange = (key: keyof Filters, value: string | number) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
+  const handleFilterChange = <K extends keyof Filters>(key: K, value: Filters[K]) => {
+    setFilters((previous) => ({ ...previous, [key]: value }));
     setCurrentPage(1);
   };
 
   return (
     <Container>
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-12 space-y-8">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between gap-4"
-        >
+      <div className="py-12 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-2">
             <h1 className="text-4xl font-bold text-gray-900">Find Your Roommate</h1>
             <p className="text-gray-600">Connect with students looking for housing</p>
           </div>
           <Link
             href="/roommates/create"
-            className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 whitespace-nowrap flex items-center gap-2"
+            className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 whitespace-nowrap flex items-center justify-center gap-2"
           >
             <Plus className="w-5 h-5" />
-            Create Profile
+            Create or Edit Profile
           </Link>
-        </motion.div>
+        </div>
 
-        {/* Filters */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-white p-6 rounded-xl border border-gray-200 space-y-4"
+        <section
+          aria-label="Roommate filters"
+          className="bg-white p-6 rounded-xl border border-gray-200"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            {/* Search */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Search</label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <label className="text-sm font-semibold text-gray-900">
+              Search profiles
               <input
-                type="text"
-                placeholder="Search by name..."
-                value={filters.searchQuery}
-                onChange={(e) => handleFilterChange('searchQuery', e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                type="search"
+                placeholder="Name, major, interests or bio"
+                value={filters.search}
+                onChange={(event) => handleFilterChange('search', event.target.value)}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
               />
-            </div>
-
-            {/* University */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">University</label>
-              <select
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              University
+              <input
+                type="search"
+                placeholder="Any university"
                 value={filters.university}
-                onChange={(e) => handleFilterChange('university', e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                <option value="">All Universities</option>
-                {universities.map((uni) => (
-                  <option key={uni} value={uni}>
-                    {uni}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Sleep Schedule */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">
-                Sleep Schedule
-              </label>
+                onChange={(event) => handleFilterChange('university', event.target.value)}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              Sleep schedule
               <select
                 value={filters.sleepSchedule}
-                onChange={(e) => handleFilterChange('sleepSchedule', e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === '' || isSleepSchedule(value))
+                    handleFilterChange('sleepSchedule', value);
+                }}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
               >
-                <option value="">Any Schedule</option>
-                {sleepSchedules.map((schedule) => (
-                  <option key={schedule} value={schedule}>
-                    {schedule}
-                  </option>
-                ))}
+                <option value="">Any schedule</option>
+                <option value="early_bird">Early bird</option>
+                <option value="night_owl">Night owl</option>
+                <option value="flexible">Flexible</option>
               </select>
-            </div>
-
-            {/* Min Budget */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Min Budget</label>
-              <div className="relative">
-                <span className="absolute left-4 top-2 text-gray-600">$</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={filters.minBudget}
-                  onChange={(e) => handleFilterChange('minBudget', parseInt(e.target.value))}
-                  className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-            </div>
-
-            {/* Max Budget */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Max Budget</label>
-              <div className="relative">
-                <span className="absolute left-4 top-2 text-gray-600">$</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={filters.maxBudget}
-                  onChange={(e) => handleFilterChange('maxBudget', parseInt(e.target.value))}
-                  className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-            </div>
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              Cleanliness
+              <select
+                value={filters.cleanliness}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === '' || isCleanliness(value))
+                    handleFilterChange('cleanliness', value);
+                }}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
+              >
+                <option value="">Any level</option>
+                <option value="very_clean">Very clean</option>
+                <option value="somewhat_clean">Somewhat clean</option>
+                <option value="flexible">Flexible</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              Smoking
+              <select
+                value={filters.smoking}
+                onChange={(event) => handleFilterChange('smoking', event.target.value)}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
+              >
+                <option value="">Any preference</option>
+                <option value="false">Non-smoker</option>
+                <option value="true">Smoker</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              Minimum monthly budget
+              <input
+                type="number"
+                min="0"
+                value={filters.minBudget}
+                onChange={(event) => handleFilterChange('minBudget', event.target.value)}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              Maximum monthly budget
+              <input
+                type="number"
+                min="0"
+                value={filters.maxBudget}
+                onChange={(event) => handleFilterChange('maxBudget', event.target.value)}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold text-gray-900">
+              Sort by
+              <select
+                value={filters.sort}
+                onChange={(event) => {
+                  if (isSort(event.target.value)) handleFilterChange('sort', event.target.value);
+                }}
+                className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg font-normal"
+              >
+                <option value="newest">Recently joined</option>
+                <option value="budget-asc">Budget: low to high</option>
+                <option value="budget-desc">Budget: high to low</option>
+                <option value="age-asc">Age: low to high</option>
+                <option value="age-desc">Age: high to low</option>
+              </select>
+            </label>
           </div>
-        </motion.div>
+          <button
+            type="button"
+            onClick={() => {
+              setFilters(initialFilters);
+              setCurrentPage(1);
+            }}
+            className="mt-4 text-sm font-medium text-indigo-700 hover:text-indigo-900"
+          >
+            Reset filters
+          </button>
+        </section>
 
-        {/* Profiles Grid */}
         {isLoading ? (
-          <div className="flex items-center justify-center min-h-96">
-            <div className="text-center">
-              <Loader className="w-8 h-8 animate-spin text-indigo-600 mx-auto mb-4" />
-              <p className="text-gray-600">Loading profiles...</p>
-            </div>
+          <div className="flex items-center justify-center min-h-64" role="status">
+            <Loader className="w-8 h-8 animate-spin text-indigo-600" />
+            <span className="ml-3 text-gray-600">Loading profiles...</span>
           </div>
         ) : error ? (
-          <p role="alert" className="text-red-600">
-            {error}
-          </p>
+          <div className="text-center py-12">
+            <p role="alert" className="text-red-600">
+              {error}
+            </p>
+            <button
+              onClick={() => setReload((value) => value + 1)}
+              className="mt-3 text-indigo-700 underline"
+            >
+              Retry
+            </button>
+          </div>
         ) : profiles.length > 0 ? (
-          <motion.div
-            variants={container}
-            initial="hidden"
-            animate="show"
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-          >
-            {profiles.map((profile) => (
-              <motion.div
-                key={profile.id}
-                variants={item}
-                className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
-              >
-                <div className="aspect-video bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-                  <div className="w-24 h-24 rounded-full bg-white bg-opacity-20 flex items-center justify-center">
-                    <span className="text-4xl font-bold text-white">
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+            >
+              {profiles.map((profile) => (
+                <article
+                  key={profile.id}
+                  className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
+                >
+                  <div className="h-28 bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                    <div className="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center text-3xl font-bold text-white">
                       {profile.user.name.charAt(0).toUpperCase()}
-                    </span>
+                    </div>
                   </div>
-                </div>
-                <div className="p-4">
-                  <h3 className="text-lg font-bold text-gray-900 mb-1">{profile.user.name}</h3>
-                  <p className="text-sm text-gray-600 mb-3">{profile.university}</p>
-                  <p className="text-sm text-gray-700 line-clamp-2 mb-4">{profile.bio}</p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-semibold text-gray-900">
-                      ${profile.budget}/mo
-                    </span>
-                    <RoommateSaveButton profile={profile} />
+                  <div className="p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-lg font-bold text-gray-900">{profile.user.name}</h2>
+                        <p className="text-sm text-gray-600">
+                          {profile.university}
+                          {profile.major ? ` · ${profile.major}` : ''}
+                        </p>
+                      </div>
+                      <RoommateSaveButton profile={profile} />
+                    </div>
+                    <p className="mt-3 text-sm text-gray-700 line-clamp-2">
+                      {profile.bio || 'No bio provided.'}
+                    </p>
+                    <p className="mt-3 text-sm font-semibold text-gray-900">
+                      ${profile.budget.toLocaleString()}/month · Age {profile.age}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-800">
+                        {profile.sleepSchedule.replace('_', ' ')}
+                      </span>
+                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700">
+                        {profile.cleanliness.replace('_', ' ')}
+                      </span>
+                      {profile.interests.slice(0, 3).map((interest) => (
+                        <span
+                          key={interest}
+                          className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700"
+                        >
+                          {interest}
+                        </span>
+                      ))}
+                    </div>
+                    <Link
+                      href={`/roommates/${profile.id}`}
+                      className="mt-5 block w-full rounded-lg bg-indigo-600 py-2 text-center font-semibold text-white hover:bg-indigo-700"
+                    >
+                      View Profile
+                    </Link>
                   </div>
-                  <Link
-                    href={`/roommates/${profile.id}`}
-                    className="mt-4 block w-full text-center py-2 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition-colors"
-                  >
-                    View Profile
-                  </Link>
-                </div>
-              </motion.div>
-            ))}
-          </motion.div>
+                </article>
+              ))}
+            </motion.div>
+            {pages > 1 && (
+              <nav
+                aria-label="Roommate results pages"
+                className="flex items-center justify-center gap-4"
+              >
+                <button
+                  onClick={() => setCurrentPage((page) => page - 1)}
+                  disabled={currentPage === 1}
+                  className="rounded border px-4 py-2 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {currentPage} of {pages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage((page) => page + 1)}
+                  disabled={currentPage === pages}
+                  className="rounded border px-4 py-2 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </nav>
+            )}
+          </>
         ) : (
           <div className="text-center py-16">
-            <p className="text-gray-600 mb-4">No roommate profiles found</p>
-            <Link
-              href="/roommates/create"
-              className="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 inline-block"
+            <p className="text-gray-600 mb-4">No roommate profiles match these filters.</p>
+            <button
+              onClick={() => setFilters(initialFilters)}
+              className="text-indigo-700 underline"
             >
-              Create Your Profile
-            </Link>
+              Clear filters
+            </button>
           </div>
         )}
-      </motion.div>
+      </div>
     </Container>
   );
 }

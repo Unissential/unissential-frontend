@@ -93,6 +93,41 @@ test('listing service preserves listing data and pagination for dashboard and li
   await assert.rejects(listingService.getUserListings('user-1'), /Invalid listing response/);
 });
 
+test('listing service uses the authenticated owner endpoint and serializes discovery filters', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  const calls = [];
+  global.fetch = async (url) => {
+    calls.push(new URL(url));
+    return {
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [],
+        pagination: { page: 2, limit: 12, total: 0, pages: 0 },
+      }),
+    };
+  };
+
+  await listingService.getMyListings(2, 12);
+  const ownerRequest = calls.shift();
+  assert.equal(ownerRequest.pathname, '/api/listings/me');
+  assert.equal(ownerRequest.searchParams.get('page'), '2');
+  assert.equal(ownerRequest.searchParams.get('limit'), '12');
+
+  await listingService.getAllListings(2, 12, {
+    search: 'North Campus',
+    amenities: ['WiFi', 'Laundry'],
+    isAvailable: 'all',
+    sort: 'price-asc',
+  });
+  const discoveryRequest = calls.shift();
+  assert.equal(discoveryRequest.searchParams.get('search'), 'North Campus');
+  assert.deepEqual(discoveryRequest.searchParams.getAll('amenities'), ['WiFi', 'Laundry']);
+  assert.equal(discoveryRequest.searchParams.get('isAvailable'), 'all');
+  assert.equal(discoveryRequest.searchParams.get('sort'), 'price-asc');
+});
+
 test('roommate discovery preserves API pagination and rejects malformed responses', async (t) => {
   const originalFetch = global.fetch;
   t.after(() => { global.fetch = originalFetch; });

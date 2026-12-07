@@ -136,6 +136,23 @@ export const marketplaceService = {
     return getProducts(`/marketplace/user/${userId}?${params}`);
   },
 
+  async getMyProducts(page = 1, limit = 10) {
+    const params = new URLSearchParams({
+      page: page.toString(),
+      limit: limit.toString(),
+    });
+
+    return getProducts(`/marketplace/me?${params}`);
+  },
+
+  async getMyProductById(productId: string) {
+    const result = await apiCall<MarketplaceProduct>(
+      `/marketplace/me/${encodeURIComponent(productId)}`
+    );
+    if (result.success && result.data) return result.data;
+    throw new Error(result.error || 'Failed to load your product');
+  },
+
   /**
    * Save product
    */

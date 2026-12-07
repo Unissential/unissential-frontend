@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { Menu, Bell, LogOut } from 'lucide-react';
+import { Menu, Bell, LogOut, MessageCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { useCurrentUser } from '@/hooks/useDashboard';
@@ -10,19 +10,29 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useMessaging } from '@/contexts/MessagingContext';
 
 interface DashboardNavbarProps {
   onMenuClick: () => void;
   sidebarOpen: boolean;
-  unreadCount: number;
 }
 
-export function DashboardNavbar({ onMenuClick, sidebarOpen, unreadCount }: DashboardNavbarProps) {
+export function DashboardNavbar({ onMenuClick, sidebarOpen }: DashboardNavbarProps) {
   const { user } = useCurrentUser();
+  const { unreadCount, notificationUnreadCount } = useMessaging();
   const { logout } = useAuth();
   const { addToast } = useToast();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
+  const profileImage = user?.profilePicture || user?.avatar;
+  const initials =
+    user?.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'U';
 
   const handleLogout = async () => {
     try {
@@ -65,19 +75,35 @@ export function DashboardNavbar({ onMenuClick, sidebarOpen, unreadCount }: Dashb
 
           {/* Right: Notifications + Profile */}
           <div className="flex items-center gap-4">
+            <Link
+              href="/dashboard/messages"
+              aria-label={unreadCount > 0 ? `Messages, ${unreadCount} unread` : 'Messages'}
+              className="relative rounded-lg p-2.5 transition-colors hover:bg-neutral-100"
+            >
+              <MessageCircle size={20} className="text-neutral-700" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-600 px-1 text-[10px] font-semibold text-white">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
+
             {/* Notifications Button */}
-            <Link href="/dashboard/notifications">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                className="relative p-2.5 hover:bg-neutral-100 rounded-lg transition-colors"
-              >
-                <Bell size={20} className="text-neutral-700" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-0 right-0 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold">
-                    {unreadCount}
-                  </span>
-                )}
-              </motion.button>
+            <Link
+              href="/dashboard/notifications"
+              aria-label={
+                notificationUnreadCount > 0
+                  ? `Notifications, ${notificationUnreadCount} unread`
+                  : 'Notifications'
+              }
+              className="relative rounded-lg p-2.5 transition-colors hover:bg-neutral-100"
+            >
+              <Bell size={20} className="text-neutral-700" />
+              {notificationUnreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+                  {notificationUnreadCount > 99 ? '99+' : notificationUnreadCount}
+                </span>
+              )}
             </Link>
 
             {/* Profile Dropdown */}
@@ -87,16 +113,23 @@ export function DashboardNavbar({ onMenuClick, sidebarOpen, unreadCount }: Dashb
                 onClick={() => setProfileOpen(!profileOpen)}
                 className="flex items-center gap-2 px-3 py-2 hover:bg-neutral-100 rounded-lg transition-colors"
               >
-                <Image
-                  src={
-                    user?.avatar ||
-                    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=40&h=40&fit=crop'
-                  }
-                  alt={user?.name || 'User'}
-                  width={32}
-                  height={32}
-                  className="w-8 h-8 rounded-full"
-                />
+                {profileImage ? (
+                  <Image
+                    src={profileImage}
+                    alt={user?.name || 'User'}
+                    width={32}
+                    height={32}
+                    unoptimized
+                    className="h-8 w-8 rounded-full object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-label={`${user?.name || 'User'} profile`}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700"
+                  >
+                    {initials}
+                  </span>
+                )}
                 <span className="hidden sm:block text-sm font-medium text-neutral-700 truncate">
                   {user?.name || 'User'}
                 </span>

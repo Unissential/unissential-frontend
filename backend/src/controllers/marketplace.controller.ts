@@ -266,6 +266,47 @@ export class MarketplaceController {
   }
 
   /**
+   * GET /api/marketplace/me
+   */
+  static async getMyProducts(req: AuthRequest, res: Response): Promise<Response | void> {
+    if (!req.userId) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+
+    try {
+      const pagination = getPagination(req, res);
+      if (!pagination) return;
+      const result = await MarketplaceService.getUserProducts(
+        req.userId,
+        pagination.page,
+        pagination.limit
+      );
+      return res.status(200).json({
+        success: true,
+        data: result.data,
+        pagination: result.pagination,
+      });
+    } catch (error) {
+      return respondToMarketplaceError(res, error, 'fetch current user products');
+    }
+  }
+
+  /**
+   * GET /api/marketplace/me/:id
+   */
+  static async getMyProduct(req: AuthRequest, res: Response): Promise<Response | void> {
+    if (!req.userId) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    try {
+      const product = await MarketplaceService.getMyProduct(req.userId, req.params.id);
+      return res.status(200).json({ success: true, data: product });
+    } catch (error) {
+      return respondToMarketplaceError(res, error, 'fetch current user product');
+    }
+  }
+
+  /**
    * POST /api/marketplace/:id/save
    */
   static async saveProduct(req: AuthRequest, res: Response) {

@@ -16,15 +16,18 @@ export interface Pagination {
   pages: number;
 }
 
-export interface ApiResponse<T> {
+export interface ApiResponse<T, P = Pagination> {
   success: boolean;
   data?: T;
-  pagination?: Pagination;
+  pagination?: P;
   error?: string;
   status?: number;
 }
 
-export async function apiCall<T>(endpoint: string, options?: RequestInit): Promise<ApiResponse<T>> {
+export async function apiCall<T, P = Pagination>(
+  endpoint: string,
+  options?: RequestInit
+): Promise<ApiResponse<T, P>> {
   try {
     const url = `${API_BASE_URL}${endpoint}`;
     const headers: Record<string, string> = {
@@ -58,7 +61,7 @@ export async function apiCall<T>(endpoint: string, options?: RequestInit): Promi
     return {
       success: true,
       data: body.data,
-      pagination: body.pagination,
+      pagination: body.pagination as P | undefined,
     };
   } catch (error) {
     console.error('API Error:', error);

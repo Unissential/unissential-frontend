@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { authService } from '@/services/api/auth.service';
+import { notificationService } from '@/services/api/notification.service';
+import { NotificationPreferencesDTO } from '@/types/api';
 
 const container = {
   hidden: { opacity: 0 },
@@ -20,6 +22,17 @@ const item = {
   show: { opacity: 1, y: 0 },
 };
 
+const notificationPreferenceItems: Array<{
+  key: keyof NotificationPreferencesDTO;
+  label: string;
+}> = [
+  { key: 'messages', label: 'Messages' },
+  { key: 'tours', label: 'Tours' },
+  { key: 'listings', label: 'Housing listings' },
+  { key: 'roommates', label: 'Roommates' },
+  { key: 'products', label: 'Marketplace products' },
+];
+
 export default function SettingsPage() {
   const { user, updateUser } = useAuth();
   const { addToast } = useToast();
@@ -29,9 +42,15 @@ export default function SettingsPage() {
     email: '',
     university: '',
     bio: '',
+    profilePicture: '',
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  const [notificationPreferences, setNotificationPreferences] =
+    useState<NotificationPreferencesDTO | null>(null);
+  const [isLoadingPreferences, setIsLoadingPreferences] = useState(true);
+  const [isSavingPreferences, setIsSavingPreferences] = useState(false);
+  const [preferencesError, setPreferencesError] = useState<string | null>(null);
   useEffect(() => {
     if (user)
       setProfileData({
@@ -39,13 +58,34 @@ export default function SettingsPage() {
         email: user.email,
         university: user.university,
         bio: user.bio || '',
+        profilePicture: user.profilePicture || '',
       });
   }, [user]);
+
+  const loadNotificationPreferences = async () => {
+    setIsLoadingPreferences(true);
+    setPreferencesError(null);
+    try {
+      setNotificationPreferences(await notificationService.getPreferences());
+    } catch (error) {
+      setPreferencesError(error instanceof Error ? error.message : 'Failed to load preferences');
+    } finally {
+      setIsLoadingPreferences(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadNotificationPreferences();
+  }, []);
 
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const updated = await authService.updateProfile(profileData.name, profileData.bio);
+      const updated = await authService.updateProfile(
+        profileData.name,
+        profileData.bio,
+        profileData.profilePicture || undefined
+      );
       updateUser(updated);
       setIsEditing(false);
       addToast('Profile updated', 'success');
@@ -56,6 +96,23 @@ export default function SettingsPage() {
     }
   };
 
+  const handleSavePreferences = async () => {
+    if (!notificationPreferences) return;
+    setIsSavingPreferences(true);
+    setPreferencesError(null);
+    try {
+      setNotificationPreferences(
+        await notificationService.updatePreferences(notificationPreferences)
+      );
+      addToast('Notification preferences updated', 'success');
+    } catch (error) {
+      setPreferencesError(error instanceof Error ? error.message : 'Failed to update preferences');
+      addToast(error instanceof Error ? error.message : 'Failed to update preferences', 'error');
+    } finally {
+      setIsSavingPreferences(false);
+    }
+  };
+
   const sections = [
     {
       title: 'Profile Settings',
@@ -63,8 +120,8 @@ export default function SettingsPage() {
       items: [
         {
           label: 'Profile Picture',
-          description: 'Update your profile photo',
-          action: '→',
+          description: profileData.profilePicture ? 'Profile picture set' : 'No profile picture',
+          editable: true,
         },
         {
           label: 'Name',
@@ -80,30 +137,6 @@ export default function SettingsPage() {
           label: 'University',
           description: profileData.university,
           editable: true,
-        },
-      ],
-    },
-    {
-      title: 'Notification Preferences',
-      icon: <Bell size={20} />,
-      items: [
-        {
-          label: 'Email Notifications',
-          description: 'Get updates about new listings and messages',
-          toggle: true,
-          defaultValue: true,
-        },
-        {
-          label: 'Push Notifications',
-          description: 'Receive push notifications on mobile',
-          toggle: true,
-          defaultValue: true,
-        },
-        {
-          label: 'Marketing Emails',
-          description: 'Receive promotional offers and announcements',
-          toggle: true,
-          defaultValue: false,
         },
       ],
     },
@@ -176,31 +209,12 @@ export default function SettingsPage() {
                     )}
                   </div>
 
-                  {/* Toggle Switch */}
-                  {'toggle' in settingItem && settingItem.toggle && (
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      className="relative w-12 h-7 rounded-full bg-neutral-300 transition-colors"
-                      style={{
-                        backgroundColor:
-                          'defaultValue' in settingItem && settingItem.defaultValue
-                            ? '#3b82f6'
-                            : '#d1d5db',
-                      }}
-                    >
-                      <motion.div
-                        layout
-                        className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-all ${
-                          'defaultValue' in settingItem && settingItem.defaultValue
-                            ? 'right-1'
-                            : 'left-1'
-                        }`}
-                      />
-                    </motion.button>
-                  )}
-
                   {/* Action Arrow */}
-                  {settingItem.action && <ChevronRight size={20} className="text-neutral-400" />}
+                  {'action' in settingItem && settingItem.action && (
+                    <span className="flex items-center gap-2 text-sm text-neutral-500">
+                      Not available <ChevronRight size={18} className="text-neutral-400" />
+                    </span>
+                  )}
                 </div>
               </motion.div>
             ))}
@@ -208,12 +222,91 @@ export default function SettingsPage() {
         </motion.div>
       ))}
 
+      <motion.section variants={item} className="space-y-4">
+        <div className="flex items-center gap-3 border-b-2 border-neutral-200 pb-4">
+          <Bell size={20} className="text-neutral-700" />
+          <div>
+            <h2 className="text-xl font-bold text-neutral-900">Notification Preferences</h2>
+            <p className="mt-1 text-sm text-neutral-600">
+              Choose which in-app alerts you want to receive.
+            </p>
+          </div>
+        </div>
+        {preferencesError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {preferencesError}
+            {!notificationPreferences && (
+              <button
+                type="button"
+                onClick={() => void loadNotificationPreferences()}
+                className="ml-2 font-semibold underline"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+        {isLoadingPreferences ? (
+          <p role="status" className="text-sm text-neutral-600">
+            Loading preferences...
+          </p>
+        ) : notificationPreferences ? (
+          <>
+            <div className="space-y-3">
+              {notificationPreferenceItems.map(({ key, label }) => (
+                <label
+                  key={key}
+                  className="flex min-h-14 items-center justify-between gap-4 rounded-lg border border-neutral-200 bg-white p-4"
+                >
+                  <span className="font-medium text-neutral-900">{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={notificationPreferences[key]}
+                    onChange={(event) =>
+                      setNotificationPreferences((current) =>
+                        current ? { ...current, [key]: event.target.checked } : current
+                      )
+                    }
+                    aria-label={`${label} notifications`}
+                    className="h-5 w-5 accent-primary-600"
+                  />
+                </label>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleSavePreferences()}
+              disabled={isSavingPreferences}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-600 px-5 py-2 font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
+            >
+              <Save size={18} />
+              {isSavingPreferences ? 'Saving...' : 'Save notification preferences'}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void loadNotificationPreferences()}
+            className="min-h-11 rounded-lg border border-neutral-300 px-4 py-2 font-medium text-neutral-700 hover:bg-neutral-50"
+          >
+            Retry
+          </button>
+        )}
+      </motion.section>
+
       {/* Profile Edit Section */}
       <motion.div
         variants={item}
         className="bg-primary-50 border border-primary-200 rounded-xl p-6 space-y-4"
       >
         <h2 className="text-lg font-bold text-neutral-900">Edit Profile</h2>
+        <p className="text-sm text-neutral-600">
+          Name, bio, and profile picture URL can be updated. Email, university, password changes,
+          and account deletion are not supported here.
+        </p>
 
         {isEditing ? (
           <div className="space-y-4">
@@ -221,6 +314,7 @@ export default function SettingsPage() {
               { label: 'Full Name', key: 'name' },
               { label: 'Email', key: 'email', type: 'email' },
               { label: 'University', key: 'university' },
+              { label: 'Profile Picture URL', key: 'profilePicture', type: 'url' },
               { label: 'Bio', key: 'bio', type: 'textarea' },
             ].map((field) => (
               <div key={field.key}>
@@ -243,6 +337,9 @@ export default function SettingsPage() {
                   <input
                     type={field.type || 'text'}
                     readOnly={field.key === 'email' || field.key === 'university'}
+                    placeholder={
+                      field.key === 'profilePicture' ? 'https://example.com/photo.jpg' : undefined
+                    }
                     value={profileData[field.key as keyof typeof profileData]}
                     onChange={(e) =>
                       setProfileData({
@@ -295,12 +392,13 @@ export default function SettingsPage() {
         <p className="text-sm text-red-700">
           These actions are irreversible. Please proceed with caution.
         </p>
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          className="w-full px-6 py-3 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition-all"
+        <button
+          type="button"
+          disabled
+          className="w-full cursor-not-allowed rounded-lg bg-neutral-300 px-6 py-3 font-semibold text-neutral-600"
         >
-          Delete Account
-        </motion.button>
+          Account deletion unavailable
+        </button>
       </motion.div>
     </motion.div>
   );

@@ -1,0 +1,348 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Day 023 private database networking for Unissential; temporary migration access is disabled by default.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing VPC vpc-0d4f95dc56ec9002d; the stack does not modify the VPC itself.
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Existing public subnet in the same VPC and us-east-2a, used only while temporary migration access is enabled.
+  DatabaseAvailabilityZoneA:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-2a
+  DatabaseAvailabilityZoneB:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-2b
+  DatabaseSubnetCidrA:
+    Type: String
+    Default: 172.31.48.0/24
+  DatabaseSubnetCidrB:
+    Type: String
+    Default: 172.31.49.0/24
+  MigrationAvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-2a
+  MigrationSubnetCidr:
+    Type: String
+    Default: 172.31.50.0/24
+  EnableTemporaryMigrationAccess:
+    Type: String
+    AllowedValues:
+      - "true"
+      - "false"
+    Default: "false"
+    Description: Enabling creates a temporary CloudShell subnet, NAT gateway, Secrets Manager endpoint, and migration-only security group.
+
+Conditions:
+  TemporaryMigrationAccessEnabled:
+    Fn::Equals:
+      - Ref: EnableTemporaryMigrationAccess
+      - "true"
+
+Resources:
+  PrivateDatabaseSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Ref: VpcId
+      AvailabilityZone:
+        Ref: DatabaseAvailabilityZoneA
+      CidrBlock:
+        Ref: DatabaseSubnetCidrA
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: unissential-db-us-east-2a
+        - Key: Purpose
+          Value: private-database
+
+  PrivateDatabaseSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Ref: VpcId
+      AvailabilityZone:
+        Ref: DatabaseAvailabilityZoneB
+      CidrBlock:
+        Ref: DatabaseSubnetCidrB
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: unissential-db-us-east-2b
+        - Key: Purpose
+          Value: private-database
+
+  PrivateDatabaseRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Ref: VpcId
+      Tags:
+        - Key: Name
+          Value: unissential-db-private
+
+  PrivateDatabaseRouteAssociationA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PrivateDatabaseSubnetA
+      RouteTableId:
+        Ref: PrivateDatabaseRouteTable
+
+  PrivateDatabaseRouteAssociationB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PrivateDatabaseSubnetB
+      RouteTableId:
+        Ref: PrivateDatabaseRouteTable
+
+  BackendSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Unissential backend egress identity; no inbound rules are added by this stack.
+      VpcId:
+        Ref: VpcId
+      SecurityGroupEgress: []
+      Tags:
+        - Key: Name
+          Value: unissential-backend
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL accepts connections only from the backend and temporary migration security groups.
+      VpcId:
+        Ref: VpcId
+      SecurityGroupEgress: []
+      Tags:
+        - Key: Name
+          Value: unissential-database
+
+  BackendToDatabaseEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Ref: BackendSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      DestinationSecurityGroupId:
+        Ref: DatabaseSecurityGroup
+
+  BackendHttpsEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Ref: BackendSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      CidrIp: 0.0.0.0/0
+
+  DatabaseFromBackendIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId:
+        Ref: DatabaseSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId:
+        Ref: BackendSecurityGroup
+
+  MigrationSubnet:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Ref: VpcId
+      AvailabilityZone:
+        Ref: MigrationAvailabilityZone
+      CidrBlock:
+        Ref: MigrationSubnetCidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-migration
+        - Key: Purpose
+          Value: temporary-migration
+
+  MigrationRouteTable:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Ref: VpcId
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-migration
+
+  MigrationRouteAssociation:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: MigrationSubnet
+      RouteTableId:
+        Ref: MigrationRouteTable
+
+  MigrationNatAddress:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-migration-nat
+
+  MigrationNatGateway:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId:
+        Fn::GetAtt:
+          - MigrationNatAddress
+          - AllocationId
+      SubnetId:
+        Ref: PublicSubnetId
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-migration
+
+  MigrationDefaultRoute:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId:
+        Ref: MigrationRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId:
+        Ref: MigrationNatGateway
+
+  MigrationSecurityGroup:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Temporary CloudShell migration egress; no inbound rules.
+      VpcId:
+        Ref: VpcId
+      SecurityGroupEgress: []
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-migration
+
+  MigrationDatabaseEgress:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Ref: MigrationSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      DestinationSecurityGroupId:
+        Ref: DatabaseSecurityGroup
+
+  MigrationHttpsEgress:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Ref: MigrationSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      CidrIp: 0.0.0.0/0
+
+  DatabaseFromMigrationIngress:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId:
+        Ref: DatabaseSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId:
+        Ref: MigrationSecurityGroup
+
+  SecretsManagerEndpointSecurityGroup:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTPS ingress from the temporary migration environment to Secrets Manager.
+      VpcId:
+        Ref: VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId:
+            Ref: MigrationSecurityGroup
+      SecurityGroupEgress: []
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-secrets-endpoint
+
+  MigrationToSecretsManagerEgress:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Ref: MigrationSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      DestinationSecurityGroupId:
+        Ref: SecretsManagerEndpointSecurityGroup
+
+  SecretsManagerEndpoint:
+    Condition: TemporaryMigrationAccessEnabled
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      VpcId:
+        Ref: VpcId
+      ServiceName:
+        Fn::Sub: com.amazonaws.${AWS::Region}.secretsmanager
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Ref: MigrationSubnet
+      SecurityGroupIds:
+        - Ref: SecretsManagerEndpointSecurityGroup
+      Tags:
+        - Key: Name
+          Value: unissential-temporary-secrets
+
+Outputs:
+  PrivateDatabaseSubnetAId:
+    Description: Private database subnet in us-east-2a.
+    Value:
+      Ref: PrivateDatabaseSubnetA
+  PrivateDatabaseSubnetBId:
+    Description: Private database subnet in us-east-2b.
+    Value:
+      Ref: PrivateDatabaseSubnetB
+  PrivateDatabaseRouteTableId:
+    Value:
+      Ref: PrivateDatabaseRouteTable
+  BackendSecurityGroupId:
+    Value:
+      Ref: BackendSecurityGroup
+  DatabaseSecurityGroupId:
+    Value:
+      Ref: DatabaseSecurityGroup
+  MigrationSubnetId:
+    Condition: TemporaryMigrationAccessEnabled
+    Value:
+      Ref: MigrationSubnet
+  MigrationSecurityGroupId:
+    Condition: TemporaryMigrationAccessEnabled
+    Value:
+      Ref: MigrationSecurityGroup
+  SecretsManagerEndpointId:
+    Condition: TemporaryMigrationAccessEnabled
+    Value:
+      Ref: SecretsManagerEndpoint
