@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Container } from '@/components/ui';
 import { Loader } from 'lucide-react';
+import Link from 'next/link';
 import {
   PropertyImageGallery,
   PropertyInfo,
@@ -17,7 +18,6 @@ import {
   SimilarListingsSection,
 } from '@/components/features/property';
 import { listingService } from '@/services/api/listing.service';
-import { mockListings } from '@/data/mockMarketplace';
 import { PropertyDetail, PropertyHost } from '@/types/property';
 
 interface PropertySource {
@@ -95,19 +95,18 @@ function toPropertyDetail(source: PropertySource, host: PropertyHost): PropertyD
 }
 
 export default function PropertyDetailPage() {
-  const params = useParams();
-  const propertyId = params.id as string;
+  const params = useParams<{ id: string }>();
+  const propertyId = params.id;
   const [property, setProperty] = useState<PropertyDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isDemo, setIsDemo] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let active = true;
     const loadProperty = async () => {
       setIsLoading(true);
       setProperty(null);
-      setIsDemo(false);
       setLoadError(null);
       try {
         const data = await listingService.getListingById(propertyId);
@@ -118,23 +117,15 @@ export default function PropertyDetailPage() {
               name: data.owner.name,
               avatar:
                 data.owner.profilePicture ||
-                data.owner.avatar ||
                 'https://api.dicebear.com/7.x/avataaars/svg?seed=owner',
               verified: data.owner.isVerified,
-              bio: data.owner.bio,
+              bio: data.owner.bio ?? undefined,
             })
           );
         }
       } catch (error) {
         if (!active) return;
-        console.error('Failed to load property from API, using mock data:', error);
-        const mockProperty = mockListings.find((p) => p.id === propertyId);
-        if (mockProperty) {
-          setProperty(toPropertyDetail(mockProperty, mockProperty.host));
-          setIsDemo(true);
-        } else {
-          setLoadError(error instanceof Error ? error.message : 'Failed to load property');
-        }
+        setLoadError(error instanceof Error ? error.message : 'Failed to load property');
       } finally {
         if (active) setIsLoading(false);
       }
@@ -144,7 +135,7 @@ export default function PropertyDetailPage() {
     return () => {
       active = false;
     };
-  }, [propertyId]);
+  }, [propertyId, retryCount]);
 
   if (isLoading) {
     return (
@@ -156,8 +147,22 @@ export default function PropertyDetailPage() {
 
   if (!property) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <p>{loadError ? `Unable to load property: ${loadError}` : 'Property not found'}</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4">
+        <p role="alert" className="text-center text-red-700">
+          {loadError ? `Unable to load property: ${loadError}` : 'Property not found'}
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => setRetryCount((count) => count + 1)}
+            className="rounded-lg bg-primary-600 px-4 py-2 text-white hover:bg-primary-700"
+          >
+            Retry
+          </button>
+          <Link href="/leasing" className="rounded-lg border border-neutral-300 px-4 py-2">
+            Back to listings
+          </Link>
+        </div>
       </div>
     );
   }
@@ -166,11 +171,6 @@ export default function PropertyDetailPage() {
   return (
     <main className="min-h-screen bg-white pt-20 md:pt-24">
       <Container>
-        {isDemo && (
-          <p className="mb-4 text-sm text-neutral-600">
-            Demo listing: the live listing could not be loaded.
-          </p>
-        )}
         {/* Image Gallery */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -213,7 +213,7 @@ export default function PropertyDetailPage() {
               transition={{ duration: 0.4 }}
               viewport={{ once: true }}
             >
-              <HostProfileCard host={property.host} />
+              <HostProfileCard host={property.host} listingId={property.id} />
             </motion.div>
 
             {/* Divider */}
@@ -225,7 +225,7 @@ export default function PropertyDetailPage() {
 
           {/* Right Column - Sidebar */}
           <div className="lg:col-span-1">
-            <BookingSidebar property={property} saveEnabled={!isDemo} />
+            <BookingSidebar property={property} saveEnabled />
           </div>
         </div>
 
@@ -240,29 +240,6 @@ export default function PropertyDetailPage() {
           <SimilarListingsSection listings={[]} />
         </motion.div>
 
-        {/* CTA Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          viewport={{ once: true }}
-          className="py-12 px-6 rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100 border border-primary-200 text-center mb-12"
-        >
-          <h2 className="text-2xl md:text-3xl font-bold text-neutral-900 mb-3">
-            Ready to Schedule a Tour?
-          </h2>
-          <p className="text-neutral-700 mb-6 max-w-2xl mx-auto">
-            Connect with the host today to ask questions, request a virtual tour, or schedule an
-            in-person visit.
-          </p>
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className="px-8 py-3 rounded-lg bg-primary-600 hover:bg-primary-700 text-white font-semibold transition-colors"
-          >
-            Get in Touch
-          </motion.button>
-        </motion.div>
       </Container>
     </main>
   );

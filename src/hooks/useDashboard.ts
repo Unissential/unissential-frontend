@@ -62,7 +62,6 @@ export function useSavedItems() {
  */
 export function useDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [unreadCount, setUnreadCount] = useState(3);
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1024px)');
@@ -77,7 +76,5 @@ export function useDashboard() {
   return {
     sidebarOpen,
     toggleSidebar,
-    unreadCount,
-    setUnreadCount,
   };
 }

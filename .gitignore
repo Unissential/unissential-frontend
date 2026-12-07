@@ -20,6 +20,8 @@ pnpm-lock.yaml
 # Misc
 .DS_Store
 *.pem
+.env*
+!.env.example
 .env
 .env.local
 .env.development.local
@@ -27,9 +29,18 @@ pnpm-lock.yaml
 .env.production.local
 
 # Debug
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+logs/
+backups/
+database-backups/
+*.dump
+*.backup
+*.bak
+*.sql.gz
+.backups/
 
 # IDE
 .vscode/

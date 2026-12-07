@@ -1,104 +1,68 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { SavedItemCard, EmptyState } from '@/components/dashboard';
+import { RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { EmptyState, SavedItemCard } from '@/components/dashboard';
+import { dashboardService, DashboardSavedResourceType } from '@/services/api/dashboard.service';
 import { savedListingService, savedRoommateService } from '@/services/api/saved-resource.service';
 import { marketplaceService } from '@/services/api/marketplace.service';
 import { SavedListing } from '@/types/dashboard';
-import { useEffect, useState } from 'react';
 
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
-};
-
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0 },
-};
+const filters: Array<{ label: string; value: DashboardSavedResourceType }> = [
+  { label: 'All', value: 'all' },
+  { label: 'Properties', value: 'lease' },
+  { label: 'Roommates', value: 'roommate' },
+  { label: 'Products', value: 'product' },
+];
 
 function SavedListingsContent() {
   const [savedItems, setSavedItems] = useState<SavedListing[]>([]);
-  const [filter, setFilter] = useState<'all' | 'lease' | 'roommate' | 'product'>('all');
+  const [filter, setFilter] = useState<DashboardSavedResourceType>('all');
   const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ listings: 0, products: 0, roommates: 0, total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([
-      filter === 'all' || filter === 'lease' ? savedListingService.list(page, 10) : null,
-      filter === 'all' || filter === 'roommate' ? savedRoommateService.list(page, 10) : null,
-      filter === 'all' || filter === 'product'
-        ? marketplaceService.getSavedProducts(page, 10)
-        : null,
-    ])
-      .then(([listings, roommates, products]) => {
+    dashboardService
+      .getSavedResources(filter, page, 12)
+      .then((response) => {
         if (!active) return;
-        const maxPages = Math.max(
-          1,
-          listings?.pagination.pages || 0,
-          roommates?.pagination.pages || 0,
-          products?.pagination.pages || 0
-        );
-        if (page > maxPages) {
-          setPage(maxPages);
+        setCounts(response.counts);
+        setTotal(response.pagination.total);
+        setPages(response.pagination.pages);
+        if (response.pagination.pages > 0 && page > response.pagination.pages) {
+          setPage(response.pagination.pages);
           return;
         }
-        setPages(maxPages);
-        setTotal(
-          (listings?.pagination.total || 0) +
-            (roommates?.pagination.total || 0) +
-            (products?.pagination.total || 0)
+        setSavedItems(
+          response.data.map(
+            (resource): SavedListing => ({
+              id: resource.id,
+              type: resource.type,
+              title: resource.title,
+              image: resource.image || '',
+              price: resource.price,
+              location: resource.location,
+              savedAt: new Date(resource.savedAt).toLocaleDateString(),
+            })
+          )
         );
-        setSavedItems([
-          ...(listings?.data.map(
-            (listing): SavedListing => ({
-              id: listing.id,
-              type: 'lease',
-              title: listing.title,
-              image: listing.images[0] || '',
-              price: listing.price,
-              location: listing.location,
-              savedAt: '',
-            })
-          ) || []),
-          ...(roommates?.data.map(
-            (roommate): SavedListing => ({
-              id: roommate.id,
-              type: 'roommate',
-              title: roommate.user.name,
-              image: roommate.user.profilePicture || '',
-              price: roommate.budget,
-              location: roommate.university,
-              savedAt: '',
-            })
-          ) || []),
-          ...(products?.data.map(
-            (product): SavedListing => ({
-              id: product.id,
-              type: 'product',
-              title: product.title,
-              image: product.images[0] || '',
-              price: product.price,
-              location: product.location,
-              savedAt: '',
-            })
-          ) || []),
-        ]);
       })
-      .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load saved items');
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : 'Failed to load saved resources');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -106,109 +70,139 @@ function SavedListingsContent() {
     return () => {
       active = false;
     };
-  }, [filter, page, revision]);
+  }, [filter, page, retryCount, revision]);
 
   const handleRemove = async (item: SavedListing) => {
-    setRemoving(`${item.type}:${item.id}`);
+    const key = `${item.type}:${item.id}`;
+    setRemoving(key);
     setError(null);
     try {
       if (item.type === 'lease') await savedListingService.unsave(item.id);
       else if (item.type === 'roommate') await savedRoommateService.unsave(item.id);
       else await marketplaceService.unsaveProduct(item.id);
       setRevision((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove saved item');
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : 'Failed to remove saved item');
     } finally {
       setRemoving(null);
     }
   };
 
-  const types = [
-    { label: 'All', value: 'all' as const },
-    { label: 'Leases', value: 'lease' as const },
-    { label: 'Roommates', value: 'roommate' as const },
-    { label: 'Products', value: 'product' as const },
-  ];
+  const countFor = (value: DashboardSavedResourceType) => {
+    if (value === 'lease') return counts.listings;
+    if (value === 'roommate') return counts.roommates;
+    if (value === 'product') return counts.products;
+    return counts.total;
+  };
+  const exploreHref = filter === 'lease'
+    ? '/leasing'
+    : filter === 'roommate'
+      ? '/roommates'
+      : filter === 'product'
+        ? '/marketplace'
+        : '/leasing';
 
   return (
-    <motion.div variants={container} initial="hidden" animate="show" className="space-y-8">
-      {/* Header */}
-      <motion.div variants={item} className="space-y-2">
-        <h1 className="text-3xl sm:text-4xl font-bold text-neutral-900">Saved Listings</h1>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
+      <header className="space-y-2">
+        <h1 className="text-3xl font-bold text-neutral-900 sm:text-4xl">Saved Resources</h1>
         <p className="text-neutral-600">
           {!loading && !error && `${total} saved item${total !== 1 ? 's' : ''}`}
         </p>
-      </motion.div>
+      </header>
 
-      {/* Filter Tabs */}
-      <motion.div variants={item} className="flex gap-2 flex-wrap">
-        {types.map((type) => (
+      <div role="tablist" aria-label="Saved resource categories" className="flex flex-wrap gap-2">
+        {filters.map((option) => (
           <button
-            key={type.value}
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={filter === option.value}
             onClick={() => {
               setPage(1);
-              setFilter(type.value);
+              setFilter(option.value);
             }}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
-              filter === type.value
+            className={`rounded-lg px-4 py-2 font-medium transition ${
+              filter === option.value
                 ? 'bg-primary-600 text-white shadow-md'
-                : 'bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50'
+                : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
             }`}
           >
-            {type.label}
+            {option.label} ({countFor(option.value)})
           </button>
         ))}
-      </motion.div>
+      </div>
 
-      {/* Grid or Empty State */}
       {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
+        <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+          <p>{error}</p>
+          {!loading && (
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="inline-flex items-center gap-2 rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </button>
+          )}
+        </div>
       )}
+
       {loading ? (
-        <p>Loading saved items...</p>
-      ) : error ? null : savedItems.length > 0 ? (
-        <motion.div
-          variants={container}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
-        >
-          {savedItems.map((listing) => (
-            <motion.div key={`${listing.type}:${listing.id}`} variants={item}>
-              <SavedItemCard
-                item={listing}
-                onRemove={handleRemove}
-                removing={removing === `${listing.type}:${listing.id}`}
-              />
-            </motion.div>
+        <p role="status" className="py-8 text-center text-neutral-600">Loading saved resources...</p>
+      ) : error ? null : savedItems.length ? (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {savedItems.map((savedItem) => (
+            <SavedItemCard
+              key={`${savedItem.type}:${savedItem.id}`}
+              item={savedItem}
+              onRemove={handleRemove}
+              removing={removing === `${savedItem.type}:${savedItem.id}`}
+            />
           ))}
-        </motion.div>
+        </div>
       ) : (
         <EmptyState
           icon="❤️"
-          title={`No saved ${filter === 'all' ? 'listings' : filter + 's'}`}
-          description={`Browse and save ${filter === 'all' ? 'listings' : filter + 's'} you're interested in`}
-          ctaText={`Explore ${filter === 'all' ? 'listings' : filter + 's'}`}
-          ctaHref={
-            filter === 'lease' ? '/leasing' : filter === 'roommate' ? '/roommates' : '/marketplace'
-          }
+          title={`No saved ${filter === 'all' ? 'resources' : optionLabel(filter).toLowerCase()}`}
+          description="Browse a section and save resources you want to revisit."
+          ctaText="Explore"
+          ctaHref={exploreHref}
         />
       )}
+
       {!loading && !error && pages > 1 && (
-        <div className="flex justify-center gap-4">
-          <button onClick={() => setPage((value) => value - 1)} disabled={page === 1}>
+        <nav aria-label="Saved resource pages" className="flex items-center justify-center gap-4">
+          <button
+            type="button"
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            disabled={page === 1}
+            className="rounded-lg border border-neutral-300 px-4 py-2 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             Previous
           </button>
-          <span>
+          <span aria-live="polite" className="text-sm text-neutral-600">
             Page {page} of {pages}
           </span>
-          <button onClick={() => setPage((value) => value + 1)} disabled={page === pages}>
+          <button
+            type="button"
+            onClick={() => setPage((value) => Math.min(pages, value + 1))}
+            disabled={page === pages}
+            className="rounded-lg border border-neutral-300 px-4 py-2 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             Next
           </button>
-        </div>
+        </nav>
       )}
     </motion.div>
   );
+}
+
+function optionLabel(value: Exclude<DashboardSavedResourceType, 'all'>) {
+  if (value === 'lease') return 'Properties';
+  if (value === 'roommate') return 'Roommates';
+  return 'Products';
 }
 
 export default function SavedListingsPage() {

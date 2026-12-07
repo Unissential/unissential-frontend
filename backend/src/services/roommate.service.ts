@@ -1,11 +1,27 @@
 import prisma from '@/config/database';
 import { Prisma, RoommateProfile, User } from '@prisma/client';
-import { RoommateProfileDTO, CreateRoommateProfilePayload } from '@/types';
+import { RoommateProfileDTO } from '@/types';
+import {
+  CreateRoommateProfilePayload,
+  RoommateSearchQuery,
+  UpdateRoommateProfilePayload,
+} from '@/validations';
 import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
 
 type RoommateWithUser = RoommateProfile & {
   user: Pick<User, 'id' | 'name' | 'university' | 'isVerified' | 'profilePicture' | 'bio' | 'createdAt' | 'updatedAt'>;
 };
+
+const publicUserSelect = {
+  id: true,
+  name: true,
+  university: true,
+  isVerified: true,
+  profilePicture: true,
+  bio: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 export class RoommateService {
   /**
@@ -14,13 +30,7 @@ export class RoommateService {
   static async getAllProfiles(
     page: number = 1,
     limit: number = 10,
-    filters?: {
-      university?: string;
-      minBudget?: number;
-      maxBudget?: number;
-      sleepSchedule?: string;
-      interests?: string[];
-    }
+    filters?: Omit<RoommateSearchQuery, 'page' | 'limit'>
   ) {
     const { skip, take } = calculatePagination(page, limit);
 
@@ -37,14 +47,54 @@ export class RoommateService {
     if (filters?.sleepSchedule) {
       where.sleepSchedule = filters.sleepSchedule;
     }
+    if (filters?.cleanliness) {
+      where.cleanliness = filters.cleanliness;
+    }
+    if (filters?.smoking !== undefined) {
+      where.smoking = filters.smoking;
+    }
+    if (filters?.partying !== undefined) {
+      where.partying = filters.partying;
+    }
+    if (filters?.interests?.length) {
+      where.interests = { hasSome: filters.interests };
+    }
+    if (filters?.search) {
+      const terms = filters.search.split(/\s+/).filter(Boolean);
+      where.AND = [
+        {
+          OR: [
+            { user: { is: { name: { contains: filters.search, mode: 'insensitive' } } } },
+            { major: { contains: filters.search, mode: 'insensitive' } },
+            { bio: { contains: filters.search, mode: 'insensitive' } },
+            ...(terms.length ? [{ interests: { hasSome: terms } }] : []),
+          ],
+        },
+      ];
+    }
+
+    const orderBy: Prisma.RoommateProfileOrderByWithRelationInput[] = (() => {
+      switch (filters?.sort) {
+        case 'budget-asc':
+          return [{ budget: 'asc' }, { id: 'asc' }];
+        case 'budget-desc':
+          return [{ budget: 'desc' }, { id: 'asc' }];
+        case 'age-asc':
+          return [{ age: 'asc' }, { id: 'asc' }];
+        case 'age-desc':
+          return [{ age: 'desc' }, { id: 'asc' }];
+        default:
+          return [{ createdAt: 'desc' }, { id: 'asc' }];
+      }
+    })();
 
     const [profiles, total] = await Promise.all([
       prisma.roommateProfile.findMany({
         where,
         skip,
         take,
-        include: { user: true },
-        orderBy: { createdAt: 'desc' },
+        include: { user: { select: publicUserSelect } },
+        orderBy,
       }),
       prisma.roommateProfile.count({ where }),
     ]);
@@ -63,7 +113,7 @@ export class RoommateService {
   static async getProfileById(id: string): Promise<RoommateProfileDTO> {
     const profile = await prisma.roommateProfile.findUnique({
       where: { id },
-      include: { user: true },
+      include: { user: { select: publicUserSelect } },
     });
 
     if (!profile) {
@@ -79,7 +129,7 @@ export class RoommateService {
   static async getUserProfile(userId: string): Promise<RoommateProfileDTO> {
     const profile = await prisma.roommateProfile.findUnique({
       where: { userId },
-      include: { user: true },
+      include: { user: { select: publicUserSelect } },
     });
 
     if (!profile) {
@@ -96,32 +146,27 @@ export class RoommateService {
     userId: string,
     payload: CreateRoommateProfilePayload
   ): Promise<RoommateProfileDTO> {
-    // Check if profile already exists
-    const existing = await prisma.roommateProfile.findUnique({
-      where: { userId },
-    });
-
-    if (existing) {
-      throw new Error('You already have a roommate profile');
-    }
-
-    // Get user details for university
     const user = await prisma.user.findUnique({
       where: { id: userId },
+      select: { university: true },
     });
 
     if (!user) {
       throw new Error('User not found');
     }
 
-    const profile = await prisma.roommateProfile.create({
-      data: {
-        ...payload,
-        university: user.university,
-        userId,
-      },
-      include: { user: true },
-    });
+    let profile: RoommateWithUser;
+    try {
+      profile = await prisma.roommateProfile.create({
+        data: { ...payload, university: user.university, userId },
+        include: { user: { select: publicUserSelect } },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new Error('You already have a roommate profile');
+      }
+      throw error;
+    }
 
     return this.formatProfileDTO(profile);
   }
@@ -131,40 +176,26 @@ export class RoommateService {
    */
   static async updateProfile(
     userId: string,
-    payload: Partial<CreateRoommateProfilePayload>
+    payload: UpdateRoommateProfilePayload
   ): Promise<RoommateProfileDTO> {
-    const profile = await prisma.roommateProfile.findUnique({
-      where: { userId },
-    });
-
-    if (!profile) {
-      throw new Error('Roommate profile not found');
-    }
-
-    const updated = await prisma.roommateProfile.update({
+    const result = await prisma.roommateProfile.updateMany({
       where: { userId },
       data: payload,
-      include: { user: true },
     });
-
-    return this.formatProfileDTO(updated);
+    if (result.count === 0) {
+      throw new Error('Roommate profile not found');
+    }
+    return this.getUserProfile(userId);
   }
 
   /**
    * Delete roommate profile
    */
   static async deleteProfile(userId: string): Promise<void> {
-    const profile = await prisma.roommateProfile.findUnique({
-      where: { userId },
-    });
-
-    if (!profile) {
+    const result = await prisma.roommateProfile.deleteMany({ where: { userId } });
+    if (result.count === 0) {
       throw new Error('Roommate profile not found');
     }
-
-    await prisma.roommateProfile.delete({
-      where: { userId },
-    });
   }
 
   /**
@@ -178,7 +209,7 @@ export class RoommateService {
     // Get user's profile
     const userProfile = await prisma.roommateProfile.findUnique({
       where: { userId },
-      include: { user: true },
+      include: { user: { select: publicUserSelect } },
     });
 
     if (!userProfile) {
@@ -199,7 +230,7 @@ export class RoommateService {
       },
       skip,
       take,
-      include: { user: true },
+      include: { user: { select: publicUserSelect } },
       orderBy: { createdAt: 'desc' },
     });
 

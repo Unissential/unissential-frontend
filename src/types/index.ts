@@ -60,9 +60,11 @@ export type {
   ListingDTO,
   MarketplaceProductDTO,
   RoommateProfileDTO,
+  CreateRoommateProfilePayload,
   MessageDTO,
   ConversationDTO,
   NotificationDTO,
+  NotificationPreferencesDTO,
   SavedItemDTO,
 } from './api';
 

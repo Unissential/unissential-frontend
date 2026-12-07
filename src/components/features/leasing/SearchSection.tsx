@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Search, Filter, Plus } from 'lucide-react';
-import { FilterOptions } from '@/types/listing';
 import { useDebounce } from '@/hooks/useDebounce';
+import { ListingFilters } from '@/services/api/listing.service';
 
 interface SearchSectionProps {
-  onFilterChange?: (filters: FilterOptions & { search?: string }) => void;
+  initialFilters: ListingFilters;
+  onFilterChange: (filters: ListingFilters) => void;
 }
 
 const leaseDurationOptions = [
@@ -17,77 +18,132 @@ const leaseDurationOptions = [
   { id: '3-months', label: '3 Months', value: '3-months' },
   { id: '6-months', label: '6 Months', value: '6-months' },
   { id: '12-months', label: '12 Months', value: '12-months' },
-];
+] as const;
 
 const sortOptions = [
   { id: 'newest', label: 'Newest First', value: 'newest' },
   { id: 'price-asc', label: 'Price: Low to High', value: 'price-asc' },
   { id: 'price-desc', label: 'Price: High to Low', value: 'price-desc' },
-];
+] as const;
 
-export const SearchSection: React.FC<SearchSectionProps> = ({ onFilterChange }) => {
+function parseBooleanFilter(value: string) {
+  if (value === 'all') return undefined;
+  return value === 'true';
+}
+
+export const SearchSection: React.FC<SearchSectionProps> = ({
+  initialFilters,
+  onFilterChange,
+}) => {
   const router = useRouter();
-  const [searchInput, setSearchInput] = useState('');
-  const [selectedDuration, setSelectedDuration] = useState('');
-  const [minPrice, setMinPrice] = useState<number | undefined>(undefined);
-  const [maxPrice, setMaxPrice] = useState<number | undefined>(undefined);
-  const [isPetFriendly, setIsPetFriendly] = useState(false);
-  const [isFurnished, setIsFurnished] = useState(false);
-  const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
+  const [searchInput, setSearchInput] = useState(initialFilters.search ?? '');
+  const [location, setLocation] = useState(initialFilters.location ?? '');
+  const [university, setUniversity] = useState(initialFilters.university ?? '');
+  const [amenitiesInput, setAmenitiesInput] = useState(initialFilters.amenities?.join(', ') ?? '');
+  const [bedrooms, setBedrooms] = useState(initialFilters.bedrooms?.toString() ?? '');
+  const [bathrooms, setBathrooms] = useState(initialFilters.bathrooms?.toString() ?? '');
+  const [selectedDuration, setSelectedDuration] = useState(initialFilters.leaseDuration ?? '');
+  const [minPrice, setMinPrice] = useState(initialFilters.minPrice?.toString() ?? '');
+  const [maxPrice, setMaxPrice] = useState(initialFilters.maxPrice?.toString() ?? '');
+  const [petFriendly, setPetFriendly] = useState(
+    initialFilters.petFriendly === undefined ? 'all' : String(initialFilters.petFriendly)
+  );
+  const [furnished, setFurnished] = useState(
+    initialFilters.furnished === undefined ? 'all' : String(initialFilters.furnished)
+  );
+  const [availability, setAvailability] = useState(
+    initialFilters.isAvailable === 'all'
+      ? 'all'
+      : initialFilters.isAvailable === false
+        ? 'unavailable'
+        : 'available'
+  );
+  const [sortBy, setSortBy] = useState<ListingFilters['sort']>(initialFilters.sort ?? 'newest');
   const [showFilters, setShowFilters] = useState(false);
-
-  // Debounce search input for better performance
   const debouncedSearchQuery = useDebounce(searchInput, 300);
 
-  // Notify parent when filters or search changes
-  React.useEffect(() => {
-    const filters: FilterOptions & { search?: string } = {
-      search: debouncedSearchQuery || undefined,
-      leaseDuration: selectedDuration ? (selectedDuration as any) : undefined,
-      minPrice: minPrice !== undefined && minPrice > 0 ? minPrice : undefined,
-      maxPrice: maxPrice !== undefined && maxPrice > 0 ? maxPrice : undefined,
-      petFriendly: isPetFriendly || undefined,
-      furnished: isFurnished || undefined,
+  useEffect(() => {
+    const amenities = amenitiesInput
+      .split(',')
+      .map((amenity) => amenity.trim())
+      .filter(Boolean);
+
+    onFilterChange({
+      search: debouncedSearchQuery.trim() || undefined,
+      location: location.trim() || undefined,
+      university: university.trim() || undefined,
+      amenities: amenities.length ? amenities : undefined,
+      bedrooms: bedrooms ? Number(bedrooms) : undefined,
+      bathrooms: bathrooms ? Number(bathrooms) : undefined,
+      leaseDuration: selectedDuration
+        ? (selectedDuration as Exclude<ListingFilters['leaseDuration'], undefined>)
+        : undefined,
+      minPrice: minPrice ? Number(minPrice) : undefined,
+      maxPrice: maxPrice ? Number(maxPrice) : undefined,
+      petFriendly: parseBooleanFilter(petFriendly),
+      furnished: parseBooleanFilter(furnished),
+      isAvailable:
+        availability === 'all' ? 'all' : availability === 'unavailable' ? false : true,
       sort: sortBy,
-    };
-    onFilterChange?.(filters);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    });
   }, [
-    selectedDuration,
-    minPrice,
-    maxPrice,
-    isPetFriendly,
-    isFurnished,
-    sortBy,
+    amenitiesInput,
+    availability,
+    bathrooms,
+    bedrooms,
     debouncedSearchQuery,
+    furnished,
+    location,
+    maxPrice,
+    minPrice,
+    onFilterChange,
+    petFriendly,
+    selectedDuration,
+    sortBy,
+    university,
   ]);
+
+  const clearFilters = () => {
+    setSearchInput('');
+    setLocation('');
+    setUniversity('');
+    setAmenitiesInput('');
+    setBedrooms('');
+    setBathrooms('');
+    setSelectedDuration('');
+    setMinPrice('');
+    setMaxPrice('');
+    setPetFriendly('all');
+    setFurnished('all');
+    setAvailability('available');
+    setSortBy('newest');
+  };
 
   return (
     <div className="py-8 md:py-12 relative z-10">
-      {/* Search Bar */}
       <div className="mb-8">
         <div className="relative">
           <Search
-            className="absolute left-4 top-1/2 transform -translate-y-1/2 text-neutral-400 pointer-events-none"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none"
             size={20}
           />
           <input
-            type="text"
+            type="search"
+            aria-label="Search housing listings"
             placeholder="Search listings, location, university..."
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(event) => setSearchInput(event.target.value)}
             className="w-full pl-12 pr-4 py-4 rounded-xl border border-neutral-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/10 outline-none transition-all text-neutral-900 placeholder-neutral-500"
           />
         </div>
       </div>
 
-      {/* Filter Bar */}
       <div className="flex flex-col md:flex-row items-start md:items-center gap-4 mb-8">
-        {/* Lease Duration Pills */}
         <div className="flex items-center gap-3 flex-wrap">
           {leaseDurationOptions.map((option) => (
             <motion.button
               key={option.id}
+              type="button"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => setSelectedDuration(option.value)}
@@ -102,13 +158,15 @@ export const SearchSection: React.FC<SearchSectionProps> = ({ onFilterChange }) 
           ))}
         </div>
 
-        {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Sort Dropdown */}
+        <label className="sr-only" htmlFor="listing-sort">
+          Sort listings
+        </label>
         <select
+          id="listing-sort"
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as any)}
+          onChange={(event) => setSortBy(event.target.value as ListingFilters['sort'])}
           className="px-4 py-2 rounded-lg border border-neutral-200 bg-white text-neutral-700 font-medium text-sm hover:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-500/10 transition-all cursor-pointer"
         >
           {sortOptions.map((option) => (
@@ -118,12 +176,13 @@ export const SearchSection: React.FC<SearchSectionProps> = ({ onFilterChange }) 
           ))}
         </select>
 
-        {/* Action Buttons */}
         <div className="flex items-center gap-3 w-full md:w-auto">
           <motion.button
+            type="button"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setShowFilters(!showFilters)}
+            aria-expanded={showFilters}
             className="flex items-center gap-2 px-4 py-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors text-sm font-medium"
           >
             <Filter size={18} />
@@ -131,103 +190,151 @@ export const SearchSection: React.FC<SearchSectionProps> = ({ onFilterChange }) 
           </motion.button>
 
           <motion.button
+            type="button"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => router.push('/leasing/create')}
             className="flex items-center gap-2 px-6 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium text-sm transition-colors shadow-md hover:shadow-lg"
           >
             <Plus size={18} />
-            <span>Post Room</span>
+            <span>Post Property</span>
           </motion.button>
         </div>
       </div>
 
-      {/* Expanded Filters */}
       <motion.div
         initial={false}
-        animate={{
-          height: showFilters ? 'auto' : 0,
-          opacity: showFilters ? 1 : 0,
-        }}
+        animate={{ height: showFilters ? 'auto' : 0, opacity: showFilters ? 1 : 0 }}
         transition={{ duration: 0.3 }}
         className="overflow-hidden relative z-20"
       >
         <div className="bg-gradient-to-br from-neutral-50 to-white border border-neutral-200 rounded-xl p-6 mb-8 shadow-sm">
-          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {/* Price Range */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            <label className="text-sm font-semibold text-neutral-900">
+              Location
+              <input
+                type="search"
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold text-neutral-900">
+              University
+              <input
+                type="search"
+                value={university}
+                onChange={(event) => setUniversity(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              />
+            </label>
             <div>
-              <label className="block text-sm font-semibold text-neutral-900 mb-3">
-                Price Range
-              </label>
-              <div className="space-y-3">
+              <label className="block text-sm font-semibold text-neutral-900">Monthly rent</label>
+              <div className="grid grid-cols-2 gap-2 mt-2">
                 <input
                   type="number"
+                  min="0"
+                  step="0.01"
+                  aria-label="Minimum monthly rent"
                   placeholder="Min"
-                  value={minPrice || ''}
-                  onChange={(e) =>
-                    setMinPrice(e.target.value ? parseInt(e.target.value) : undefined)
-                  }
-                  className="w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500/10 focus:border-primary-500 outline-none"
+                  value={minPrice}
+                  onChange={(event) => setMinPrice(event.target.value)}
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm"
                 />
                 <input
                   type="number"
+                  min="0"
+                  step="0.01"
+                  aria-label="Maximum monthly rent"
                   placeholder="Max"
-                  value={maxPrice || ''}
-                  onChange={(e) =>
-                    setMaxPrice(e.target.value ? parseInt(e.target.value) : undefined)
-                  }
-                  className="w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500/10 focus:border-primary-500 outline-none"
+                  value={maxPrice}
+                  onChange={(event) => setMaxPrice(event.target.value)}
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm"
                 />
               </div>
             </div>
-
-            {/* Bedrooms */}
-            <div>
-              <label className="block text-sm font-semibold text-neutral-900 mb-3">Amenities</label>
-              <label className="flex items-center gap-3 p-2 rounded-lg hover:bg-white transition-colors cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isPetFriendly}
-                  onChange={(e) => setIsPetFriendly(e.target.checked)}
-                  className="w-4 h-4 accent-primary-600 rounded cursor-pointer"
-                />
-                <span className="text-sm text-neutral-700">Pet Friendly</span>
-              </label>
-              <label className="flex items-center gap-3 p-2 rounded-lg hover:bg-white transition-colors cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isFurnished}
-                  onChange={(e) => setIsFurnished(e.target.checked)}
-                  className="w-4 h-4 accent-primary-600 rounded cursor-pointer"
-                />
-                <span className="text-sm text-neutral-700">Furnished</span>
-              </label>
-            </div>
-
-            {/* Availability */}
-            <div>
-              <label className="block text-sm font-semibold text-neutral-900 mb-3">
-                Availability
-              </label>
-              <div className="text-sm text-neutral-600">
-                <p>Filter by lease duration above</p>
-              </div>
-            </div>
-
-            {/* Clear Filters */}
-            <div className="flex items-end">
+            <label className="text-sm font-semibold text-neutral-900">
+              Bedrooms
+              <input
+                type="number"
+                min="1"
+                max="50"
+                step="1"
+                value={bedrooms}
+                onChange={(event) => setBedrooms(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold text-neutral-900">
+              Bathrooms
+              <input
+                type="number"
+                min="1"
+                max="50"
+                step="1"
+                value={bathrooms}
+                onChange={(event) => setBathrooms(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold text-neutral-900">
+              Amenities
+              <input
+                type="text"
+                value={amenitiesInput}
+                onChange={(event) => setAmenitiesInput(event.target.value)}
+                placeholder="WiFi, Parking"
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              />
+              <span className="block mt-1 text-xs font-normal text-neutral-500">
+                Enter all required amenities, separated by commas.
+              </span>
+            </label>
+            <label className="text-sm font-semibold text-neutral-900">
+              Furnishing
+              <select
+                value={furnished}
+                onChange={(event) => setFurnished(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              >
+                <option value="all">Any</option>
+                <option value="true">Furnished</option>
+                <option value="false">Unfurnished</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold text-neutral-900">
+              Pet policy
+              <select
+                value={petFriendly}
+                onChange={(event) => setPetFriendly(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              >
+                <option value="all">Any</option>
+                <option value="true">Pet friendly</option>
+                <option value="false">No pets</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold text-neutral-900">
+              Availability
+              <select
+                value={availability}
+                onChange={(event) => setAvailability(event.target.value)}
+                className="mt-2 w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm font-normal"
+              >
+                <option value="available">Available only</option>
+                <option value="unavailable">Unavailable only</option>
+                <option value="all">All listings</option>
+              </select>
+            </label>
+            <div className="flex flex-col justify-end">
+              <p className="text-xs text-neutral-500 mb-3">
+                Property type filtering is not supported by the current listing data model.
+              </p>
               <motion.button
+                type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={() => {
-                  setSelectedDuration('');
-                  setMinPrice(undefined);
-                  setMaxPrice(undefined);
-                  setIsPetFriendly(false);
-                  setIsFurnished(false);
-                  setSearchInput('');
-                  setSortBy('newest');
-                }}
+                onClick={clearFilters}
                 className="w-full px-4 py-2 border border-neutral-300 text-neutral-700 rounded-lg font-medium text-sm hover:bg-white transition-colors"
               >
                 Clear All

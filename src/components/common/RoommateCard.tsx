@@ -1,85 +1,70 @@
-/**
- * Roommate Card Component
- */
+'use client';
 
-import React from 'react';
 import Image from 'next/image';
-import { Star, Sparkles } from 'lucide-react';
-import type { Roommate } from '@/types/landing';
-import { Button } from './Button';
+import Link from 'next/link';
+import { Heart } from 'lucide-react';
+import { RoommateProfileDTO } from '@/types/api';
+import { useSavedResource } from '@/hooks/useSavedResource';
 
-interface RoommateCardProps {
-  roommate: Roommate;
-  onConnect?: (id: string) => void;
-}
+export function RoommateCard({ roommate }: { roommate: RoommateProfileDTO }) {
+  const { isSaved, isLoading, error, toggle } = useSavedResource('roommate', roommate.id);
 
-export const RoommateCard: React.FC<RoommateCardProps> = ({ roommate, onConnect }) => {
   return (
-    <div className="group overflow-hidden rounded-2xl bg-white shadow-lg transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 dark:bg-neutral-800">
-      {/* Image Container */}
-      <div className="relative h-56 overflow-hidden bg-gradient-to-br from-primary-400 to-primary-600">
-        <Image
-          src={roommate.image}
-          alt={roommate.name}
-          width={400}
-          height={224}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
-          style={{ objectFit: 'cover' }}
-        />
-        {roommate.compatibility && (
-          <div className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 backdrop-blur-sm">
-            <Sparkles className="h-4 w-4 text-primary-600" />
-            <span className="text-sm font-bold text-neutral-900">
-              {roommate.compatibility}% Match
-            </span>
-          </div>
+    <article className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-lg transition-shadow hover:shadow-2xl">
+      <div className="relative flex h-48 items-center justify-center bg-gradient-to-br from-primary-400 to-primary-600">
+        {roommate.user.profilePicture ? (
+          <Image
+            src={roommate.user.profilePicture}
+            alt={roommate.user.name}
+            width={400}
+            height={224}
+            unoptimized
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <span className="text-6xl font-bold text-white" aria-hidden="true">
+            {roommate.user.name.charAt(0).toUpperCase()}
+          </span>
         )}
-        <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-black/60 to-transparent" />
+        <button
+          type="button"
+          onClick={() => void toggle()}
+          disabled={isLoading}
+          aria-label={isSaved ? `Unsave ${roommate.user.name}` : `Save ${roommate.user.name}`}
+          aria-pressed={isSaved}
+          className="absolute right-3 top-3 rounded-full bg-white/90 p-2 disabled:opacity-50"
+        >
+          <Heart size={20} className={isSaved ? 'fill-red-500 text-red-500' : 'text-neutral-600'} />
+        </button>
       </div>
-
-      {/* Content */}
       <div className="flex flex-col gap-3 p-4">
-        {/* Name & Major */}
         <div>
-          <h3 className="text-lg font-bold text-neutral-900 dark:text-white">{roommate.name}</h3>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
-            {roommate.major} • {roommate.year}
+          <h3 className="text-lg font-bold text-neutral-900">{roommate.user.name}</h3>
+          <p className="text-sm text-neutral-600">
+            {roommate.major ? `${roommate.major} · ` : ''}{roommate.university}
           </p>
         </div>
-
-        {/* Rating */}
-        <div className="flex items-center gap-1">
-          <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
-          <span className="text-sm font-semibold text-neutral-900 dark:text-white">
-            {roommate.rating}
-          </span>
-          <span className="text-sm text-neutral-600 dark:text-neutral-400">
-            • ${roommate.budget}/mo budget
-          </span>
-        </div>
-
-        {/* About */}
-        <p className="line-clamp-2 text-sm text-neutral-600 dark:text-neutral-300">
-          {roommate.about}
+        <p className="text-sm font-semibold text-neutral-800">
+          Age {roommate.age} · ${roommate.budget.toLocaleString()}/month
         </p>
-
-        {/* Interests */}
+        <p className="line-clamp-2 min-h-10 text-sm text-neutral-600">
+          {roommate.bio || 'This student has not added a bio yet.'}
+        </p>
         <div className="flex flex-wrap gap-1.5">
           {roommate.interests.slice(0, 3).map((interest) => (
-            <span
-              key={interest}
-              className="inline-flex rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
-            >
+            <span key={interest} className="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700">
               {interest}
             </span>
           ))}
         </div>
-
-        {/* CTA */}
-        <Button size="sm" className="mt-2 w-full" onClick={() => onConnect?.(roommate.id)}>
-          Connect
-        </Button>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <Link
+          href={`/roommates/${roommate.id}`}
+          className="mt-2 block w-full rounded-lg bg-primary-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-primary-700"
+        >
+          View Profile
+        </Link>
       </div>
-    </div>
+    </article>
   );
-};
+}

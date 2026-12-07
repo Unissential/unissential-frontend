@@ -229,6 +229,19 @@ export class MarketplaceService {
     );
   }
 
+  static async getMyProduct(userId: string, productId: string): Promise<MarketplaceProductDTO> {
+    const product = await prisma.marketplaceProduct.findUnique({
+      where: { id: productId },
+      include: { seller: { select: sellerSelect } },
+    });
+
+    if (!product || product.sellerId !== userId) {
+      throw new Error('Product not found');
+    }
+
+    return this.formatProductDTO(product);
+  }
+
   /**
    * Save product
    */

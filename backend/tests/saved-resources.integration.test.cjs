@@ -5,10 +5,13 @@ const { test } = require('node:test');
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required');
 const database = new URL(databaseUrl);
+const databaseName = database.pathname.slice(1);
+const approvedDatabase = databaseName === 'unissential_test' && database.port === '55433';
+const rehearsalDatabase = /^unissential_test_day022_[a-f0-9]{12}_migration$/.test(databaseName);
 if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
     !['localhost', '127.0.0.1', '[::1]'].includes(database.hostname) ||
-    !/^unissential_test_day022_[a-f0-9]{12}_migration$/.test(database.pathname.slice(1))) {
-  throw new Error('A dedicated Day 022 local migration test database is required');
+    !(approvedDatabase || rehearsalDatabase)) {
+  throw new Error('Saved-resource integration tests require the approved localhost test database');
 }
 process.env.DATABASE_URL = databaseUrl;
 process.env.NODE_ENV = 'test';
