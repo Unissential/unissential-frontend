@@ -38,6 +38,10 @@ explicit product consent; this change adds no such infrastructure.
 - `GET /api/notifications/preferences`
 - `PUT /api/notifications/preferences`
 
+New message notifications link directly to their conversation. Existing
+notifications retain their stored links. The notification center reloads its
+current filter after a realtime reconnection to retrieve missed notifications.
+
 All routes require an authenticated, verified session, use recipient-scoped
 queries, validate input, and send `Cache-Control: no-store`. Message and
 account-verification notifications are committed in the same transaction as

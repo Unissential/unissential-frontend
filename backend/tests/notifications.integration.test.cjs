@@ -180,6 +180,15 @@ test('notification API enforces authentication, ownership, preferences and idemp
     });
     assert.ok(notification);
     assert.equal(notification.userId, users[0].id);
+    assert.equal(
+      notification.href,
+      `/dashboard/messages?conversation=${encodeURIComponent(conversationId)}`
+    );
+    const listed = await request('/notifications', cookies[0]);
+    assert.equal(
+      listed.body.data.find((item) => item.id === notification.id).href,
+      notification.href
+    );
     const duplicate = await request(`/chat/conversations/${conversationId}/messages`, cookies[1], 'POST', {
       content: 'A new message should create one notification',
       clientMessageId,
