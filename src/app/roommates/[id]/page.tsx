@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, Heart, MessageCircle, Share2, Loader } from 'lucide-react';
 import { RoommateProfileDTO } from '@/types/api';
@@ -10,6 +9,7 @@ import { roommateService } from '@/services/api/roommate.service';
 import { useSavedResource } from '@/hooks/useSavedResource';
 import { useAuth } from '@/contexts/AuthContext';
 import { messagingService } from '@/services/api/messaging.service';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 export default function RoommateDetailPage() {
   const params = useParams<{ id: string }>();
@@ -138,12 +138,14 @@ export default function RoommateDetailPage() {
         <section className="space-y-6 lg:col-span-2">
           <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 sm:min-h-96">
             {profile.user.profilePicture ? (
-              <Image
+              <SafeImage
                 src={profile.user.profilePicture}
                 alt={profile.user.name}
                 fill
                 unoptimized
                 className="object-cover"
+                fallback={profile.user.name.charAt(0).toUpperCase()}
+                fallbackClassName="bg-gradient-to-br from-indigo-500 to-purple-600 text-8xl font-bold text-white"
               />
             ) : (
               <span className="text-8xl font-bold text-white" aria-hidden="true">

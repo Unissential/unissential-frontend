@@ -22,14 +22,22 @@ function localEnvironment(parent, platform = process.platform, action = process.
   }
   const parameters = [...url.searchParams];
   const normal = url.username === 'unissential_test' && parameters.length === 1;
-  const maintenance = action === 'prisma' && url.username === 'day022_offline_maint' &&
+  const maintenance =
+    action === 'prisma' &&
+    url.username === 'day022_offline_maint' &&
     parameters.length === 2 &&
     url.searchParams.get('options') ===
       '-c role=unissential_test -c lock_timeout=250ms -c statement_timeout=20000ms';
-  if (url.protocol !== 'postgresql:' || url.hostname !== '127.0.0.1' ||
-      url.port !== '55433' || url.pathname !== '/unissential_test' ||
-      !url.password || url.hash || (!normal && !maintenance) ||
-      url.searchParams.get('schema') !== 'public') {
+  if (
+    url.protocol !== 'postgresql:' ||
+    url.hostname !== '127.0.0.1' ||
+    url.port !== '55436' ||
+    url.pathname !== '/unissential_test_day022_cdbe73959190_migration' ||
+    !url.password ||
+    url.hash ||
+    (!normal && !maintenance) ||
+    url.searchParams.get('schema') !== 'public'
+  ) {
     throw new Error('Local DATABASE_URL does not match the approved target');
   }
   if (parent.DATABASE_URL !== undefined && parent.DATABASE_URL !== values.DATABASE_URL) {
@@ -42,12 +50,20 @@ function localEnvironment(parent, platform = process.platform, action = process.
 
 function command(action, args) {
   if (action === 'dev' && args.length === 0) {
-    return [require.resolve('ts-node-dev/lib/bin.js'), '--respawn', '--transpile-only',
-      '--require', 'tsconfig-paths/register', 'src/server.ts'];
+    return [
+      require.resolve('ts-node-dev/lib/bin.js'),
+      '--respawn',
+      '--transpile-only',
+      '--require',
+      'tsconfig-paths/register',
+      'src/server.ts',
+    ];
   }
   if (action === 'start' && args.length === 0) return ['dist/server.js'];
-  if (action === 'prisma' && args.length > 0) return [require.resolve('prisma/build/index.js'), ...args];
-  if (action === 'seed' && args.length === 0) return [require.resolve('ts-node/dist/bin.js'), 'prisma/seed.ts'];
+  if (action === 'prisma' && args.length > 0)
+    return [require.resolve('prisma/build/index.js'), ...args];
+  if (action === 'seed' && args.length === 0)
+    return [require.resolve('ts-node/dist/bin.js'), 'prisma/seed.ts'];
   throw new Error('Usage: local-run.cjs dev|start|seed|prisma <arguments>');
 }
 

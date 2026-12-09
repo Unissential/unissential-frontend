@@ -11,6 +11,18 @@ const nextConfig = {
   images: {
     domains: ['images.unsplash.com', 'images.pexels.com', 'api.dicebear.com'],
   },
+  async rewrites() {
+    const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api').replace(
+      /\/+$/,
+      ''
+    );
+    return [
+      {
+        source: '/api/uploads/images/:id',
+        destination: `${apiBaseUrl}/uploads/images/:id`,
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;

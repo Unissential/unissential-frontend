@@ -7,7 +7,7 @@ on:
     branches: [main, develop]
 
 env:
-  NODE_VERSION: '18'
+  NODE_VERSION: '24'
 
 jobs:
   # =====================
@@ -16,43 +16,43 @@ jobs:
   quality:
     name: Lint, Type Check & Build
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-      
+
       - name: Install dependencies
         run: npm ci --legacy-peer-deps --include=dev
-      
+
       - name: Run ESLint
         run: npm run lint
         continue-on-error: false
-      
+
       - name: Check code formatting
         run: npm run format:check
         continue-on-error: false
-      
+
       - name: Run TypeScript type checker
         run: npx --no-install tsc --noEmit
         continue-on-error: false
-      
+
       - name: Build Next.js application
         run: npm run build
         continue-on-error: false
-      
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: nextjs-build-${{ github.run_id }}
           path: .next/
           retention-days: 1
-  
+
   # =====================
   # Security Scanning
   # =====================
@@ -60,23 +60,23 @@ jobs:
     name: Security Audit
     runs-on: ubuntu-latest
     continue-on-error: true
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-      
+
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
-      
+
       - name: Run npm audit
         run: npm audit --audit-level=moderate || true
-      
+
       - name: Scan for secrets
         uses: trufflesecurity/trufflehog@main
         with:
@@ -95,7 +95,7 @@ jobs:
     if: always()
     permissions:
       issues: write
-    
+
     steps:
       - name: Comment on PR
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -105,7 +105,7 @@ jobs:
             const status = '${{ needs.quality.result }}';
             const emoji = status === 'success' ? '✅' : '❌';
             const message = `${emoji} Build ${status}`;
-            
+
             try {
               await github.rest.issues.createComment({
                 issue_number: context.issue.number,

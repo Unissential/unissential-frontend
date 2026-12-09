@@ -19,18 +19,34 @@ export interface AuthRequest extends Request {
  * Authentication middleware - verify JWT token
  * Verifies the session cookie and its database-backed session.
  */
-export async function sessionMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
+export async function sessionMiddleware(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const allowAnonymous = res.locals.allowAnonymousSession === true;
+  const rejectSession = (message: string): void => {
+    if (allowAnonymous) {
+      next();
+      return;
+    }
+    res.status(401).json({ success: false, error: message });
+  };
   const cookie = req.headers.cookie
     ?.split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith('unissential_session='));
-  if (!cookie) return res.status(401).json({ success: false, error: 'Authentication required' });
+  if (!cookie) {
+    rejectSession('Authentication required');
+    return;
+  }
 
   let decoded;
   try {
     decoded = verifyToken(decodeURIComponent(cookie.slice('unissential_session='.length)));
-  } catch (error) {
-    return res.status(401).json({ success: false, error: 'Invalid or expired session' });
+  } catch {
+    rejectSession('Invalid or expired session');
+    return;
   }
   try {
     const sessionHash = hashAuthToken(decoded.sessionId);
@@ -39,7 +55,8 @@ export async function sessionMiddleware(req: AuthRequest, res: Response, next: N
       include: { user: { select: { id: true, email: true, isVerified: true } } },
     });
     if (!session || session.userId !== decoded.userId || session.expiresAt <= new Date()) {
-      return res.status(401).json({ success: false, error: 'Invalid or expired session' });
+      rejectSession('Invalid or expired session');
+      return;
     }
     req.userId = session.user.id;
     req.sessionHash = sessionHash;
@@ -51,7 +68,16 @@ export async function sessionMiddleware(req: AuthRequest, res: Response, next: N
   }
 }
 
-export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
+export function optionalSessionMiddleware(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  res.locals.allowAnonymousSession = true;
+  return sessionMiddleware(req, res, next);
+}
+
+export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   return sessionMiddleware(req, res, (error?: unknown) => {
     if (error) return next(error);
     if (!res.locals.isVerified) {

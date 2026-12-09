@@ -8,6 +8,7 @@ import { Container } from '@/components/ui';
 import { roommateService, RoommateFilters } from '@/services/api/roommate.service';
 import { RoommateProfileDTO } from '@/types/api';
 import { useSavedResource } from '@/hooks/useSavedResource';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 interface Filters {
   search: string;
@@ -290,9 +291,23 @@ export default function RoommatesPage() {
                   key={profile.id}
                   className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
                 >
-                  <div className="h-28 bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-                    <div className="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center text-3xl font-bold text-white">
-                      {profile.user.name.charAt(0).toUpperCase()}
+                  <div className="flex h-28 items-center justify-center bg-gradient-to-br from-indigo-500 to-purple-600">
+                    <div className="relative h-20 w-20 overflow-hidden rounded-full bg-white/20">
+                      {profile.user.profilePicture ? (
+                        <SafeImage
+                          src={profile.user.profilePicture}
+                          alt={profile.user.name}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                          fallback={profile.user.name.charAt(0).toUpperCase()}
+                          fallbackClassName="text-3xl font-bold text-white"
+                        />
+                      ) : (
+                        <span className="flex h-full items-center justify-center text-3xl font-bold text-white">
+                          {profile.user.name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="p-5">

@@ -9,14 +9,27 @@ function respondToMarketplaceError(res: Response, error: unknown, operation: str
     if (error.message === 'Product not found') {
       return res.status(404).json({ success: false, error: 'Product not found' });
     }
-    if (error.message === 'Unauthorized to update this product' ||
-        error.message === 'Unauthorized to delete this product') {
+    if (
+      error.message === 'Unauthorized to update this product' ||
+      error.message === 'Unauthorized to delete this product'
+    ) {
       return res.status(403).json({ success: false, error: error.message });
+    }
+    if (
+      error.message === 'One or more uploaded images are unavailable' ||
+      error.message === 'Image resource is unavailable'
+    ) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+    if (error.message === 'One or more uploaded images are already in use') {
+      return res.status(409).json({ success: false, error: error.message });
     }
   }
 
-  const code = error instanceof Prisma.PrismaClientKnownRequestError &&
-    /^P\d{4}$/.test(error.code) ? error.code : undefined;
+  const code =
+    error instanceof Prisma.PrismaClientKnownRequestError && /^P\d{4}$/.test(error.code)
+      ? error.code
+      : undefined;
   console.error('Marketplace operation failed', { operation, ...(code ? { code } : {}) });
   return res.status(500).json({ success: false, error: 'Marketplace service unavailable' });
 }

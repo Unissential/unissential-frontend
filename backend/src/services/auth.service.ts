@@ -1,14 +1,26 @@
 import { createHash, randomBytes } from 'crypto';
 import { Prisma, User } from '@prisma/client';
 import prisma from '@/config/database';
-import { comparePassword, generateToken, generateVerificationToken, hashPassword, verifyToken } from '@/utils/auth';
+import {
+  comparePassword,
+  generateToken,
+  generateVerificationToken,
+  hashPassword,
+  verifyToken,
+} from '@/utils/auth';
 import { LoginPayload, NotificationDTO, SignupPayload, UserDTO } from '@/types';
 import { assertEmailTransport, sendVerificationEmail } from './verification-email.service';
 import { NotificationService } from './notification.service';
+import {
+  cleanupImageAssets,
+  removeStoredImageAssets,
+  syncResourceImageAssets,
+} from './image-asset.service';
 
 const VERIFICATION_LIFETIME = 24 * 60 * 60 * 1000;
 const RESEND_COOLDOWN = 60 * 1000;
-const GENERIC_SIGNUP_MESSAGE = 'If the account can be registered, a verification email will be sent.';
+const GENERIC_SIGNUP_MESSAGE =
+  'If the account can be registered, a verification email will be sent.';
 const GENERIC_RESEND_MESSAGE = 'If the account needs verification, an email will be sent.';
 const dummyHash = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
@@ -75,12 +87,18 @@ export class AuthService {
     const claims = verifyToken(token);
     if (!claims.exp) throw new Error('Token expiry is not configured');
     await prisma.authSession.create({
-      data: { id: hashAuthToken(sessionId), userId: user.id, expiresAt: new Date(claims.exp * 1000) },
+      data: {
+        id: hashAuthToken(sessionId),
+        userId: user.id,
+        expiresAt: new Date(claims.exp * 1000),
+      },
     });
     return { token, user: formatUser(user), expiresAt: new Date(claims.exp * 1000) };
   }
 
-  static async verifyEmail(token: string): Promise<{ user: UserDTO; notification: NotificationDTO }> {
+  static async verifyEmail(
+    token: string
+  ): Promise<{ user: UserDTO; notification: NotificationDTO }> {
     const hash = hashAuthToken(token);
     return prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { verificationToken: hash } });
@@ -136,7 +154,40 @@ export class AuthService {
     return formatUser(await prisma.user.findUniqueOrThrow({ where: { id: userId } }));
   }
 
-  static async updateProfile(userId: string, data: { name?: string; bio?: string; profilePicture?: string }) {
-    return formatUser(await prisma.user.update({ where: { id: userId }, data }));
+  static async deleteAccount(userId: string): Promise<string[]> {
+    const deleted = await prisma.$transaction(async (tx) => {
+      const [assets, sessions] = await Promise.all([
+        tx.imageAsset.findMany({ where: { ownerId: userId } }),
+        tx.authSession.findMany({ where: { userId }, select: { id: true } }),
+      ]);
+      await tx.user.delete({ where: { id: userId } });
+      return { assets, sessionHashes: sessions.map((session) => session.id) };
+    });
+
+    await removeStoredImageAssets(deleted.assets);
+    return deleted.sessionHashes;
+  }
+
+  static async updateProfile(
+    userId: string,
+    data: { name?: string; bio?: string; profilePicture?: string | null }
+  ) {
+    const result = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({ where: { id: userId }, data });
+      const removed =
+        data.profilePicture === undefined
+          ? []
+          : await syncResourceImageAssets(
+              tx,
+              userId,
+              'avatar',
+              'user',
+              userId,
+              data.profilePicture ? [data.profilePicture] : []
+            );
+      return { user, removed };
+    });
+    await cleanupImageAssets(result.removed);
+    return formatUser(result.user);
   }
 }

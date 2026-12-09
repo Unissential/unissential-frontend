@@ -1,6 +1,23 @@
 import { z } from 'zod';
 
 // Auth Validations
+const imageReferenceSchema = z.string().refine((value) => {
+  if (
+    /^\/api\/uploads\/images\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      value
+    )
+  ) {
+    return true;
+  }
+  try {
+    const url = new URL(value);
+    if (/^\/api\/uploads\/images\/[0-9a-f-]{36}$/.test(url.pathname)) return false;
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}, 'Image must be an HTTP(S) URL or an uploaded image');
+
 export const signupSchema = z.object({
   email: z
     .string()
@@ -28,12 +45,7 @@ export const signupSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email('Invalid email format')
-    .max(254),
+  email: z.string().trim().toLowerCase().email('Invalid email format').max(254),
   password: z
     .string()
     .min(1, 'Password is required')
@@ -60,7 +72,7 @@ export const resendVerificationSchema = z.object({
 export const updateProfileSchema = z.object({
   name: z.string().min(2).max(100).optional(),
   bio: z.string().max(500).optional(),
-  profilePicture: z.string().url().optional(),
+  profilePicture: imageReferenceSchema.nullable().optional(),
 });
 
 // Listing Validations
@@ -72,7 +84,7 @@ const listingFieldsSchema = z.object({
   university: z.string().trim().max(255).nullable().optional(),
   latitude: z.number().finite().min(-90).max(90).nullable().optional(),
   longitude: z.number().finite().min(-180).max(180).nullable().optional(),
-  images: z.array(z.string().url()).max(10, 'Maximum 10 images').default([]),
+  images: z.array(imageReferenceSchema).max(10, 'Maximum 10 images').default([]),
   amenities: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
   bedrooms: z.number().int().min(1).max(50),
   bathrooms: z.number().int().min(1).max(50),
@@ -95,12 +107,10 @@ function hasValidListingDateRange(value: {
   );
 }
 
-export const createListingSchema = listingFieldsSchema
-  .strict()
-  .refine(hasValidListingDateRange, {
-    message: 'Availability end must be on or after availability start',
-    path: ['availableTo'],
-  });
+export const createListingSchema = listingFieldsSchema.strict().refine(hasValidListingDateRange, {
+  message: 'Availability end must be on or after availability start',
+  path: ['availableTo'],
+});
 
 export const updateListingSchema = listingFieldsSchema
   .partial()
@@ -111,9 +121,7 @@ export const updateListingSchema = listingFieldsSchema
     path: ['availableTo'],
   });
 
-export const updateListingAvailabilitySchema = z
-  .object({ isAvailable: z.boolean() })
-  .strict();
+export const updateListingAvailabilitySchema = z.object({ isAvailable: z.boolean() }).strict();
 
 const listingQueryBoolean = z.enum(['true', 'false']).transform((value) => value === 'true');
 const listingAmenitiesQuery = z.preprocess(
@@ -167,112 +175,175 @@ export const createMarketplaceProductSchema = z.object({
   location: z.string().min(3, 'Location is required'),
   university: z.string().optional(),
   condition: z.enum(['like_new', 'excellent', 'good', 'fair'], {
-    errorMap: () => ({ message: 'Invalid condition. Must be: like_new, excellent, good, or fair' })
+    errorMap: () => ({ message: 'Invalid condition. Must be: like_new, excellent, good, or fair' }),
   }),
   category: z.string().min(1, 'Category is required'),
   deliveryType: z.enum(['pickup', 'delivery', 'both']).optional(),
-  images: z.array(z.string().url()).min(1, 'At least one image is required').max(10),
+  images: z.array(imageReferenceSchema).min(1, 'At least one image is required').max(10),
   isAvailable: z.boolean().optional().default(true),
 });
 
 export const updateMarketplaceProductSchema = createMarketplaceProductSchema.partial();
 
 // Roommate Profile Validations
-export const createRoommateProfileSchema = z.object({
-  age: z.number().int().min(18, 'Must be at least 18').max(100),
-  major: z.string().trim().max(120).optional(),
-  budget: z.number().positive('Budget must be positive').max(100000),
-  interests: z.array(z.string().trim().min(1).max(50)).max(30).default([]),
-  sleepSchedule: z.enum(['early_bird', 'night_owl', 'flexible']),
-  cleanliness: z.enum(['very_clean', 'somewhat_clean', 'flexible']),
-  smoking: z.boolean().optional().default(false),
-  partying: z.boolean().optional().default(false),
-  bio: z.string().max(1000, 'Bio must be less than 1000 characters').optional(),
-}).strict();
+export const createRoommateProfileSchema = z
+  .object({
+    age: z.number().int().min(18, 'Must be at least 18').max(100),
+    major: z.string().trim().max(120).optional(),
+    budget: z.number().positive('Budget must be positive').max(100000),
+    interests: z.array(z.string().trim().min(1).max(50)).max(30).default([]),
+    sleepSchedule: z.enum(['early_bird', 'night_owl', 'flexible']),
+    cleanliness: z.enum(['very_clean', 'somewhat_clean', 'flexible']),
+    smoking: z.boolean().optional().default(false),
+    partying: z.boolean().optional().default(false),
+    bio: z.string().max(1000, 'Bio must be less than 1000 characters').optional(),
+  })
+  .strict();
 
 export const updateRoommateProfileSchema = createRoommateProfileSchema
   .partial()
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field must be provided');
 
-export const roommateSearchQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).max(1000000).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(12),
-  search: z.string().trim().max(100).optional(),
-  university: z.string().trim().max(255).optional(),
-  minBudget: z.coerce.number().min(0).max(100000).optional(),
-  maxBudget: z.coerce.number().min(0).max(100000).optional(),
-  sleepSchedule: z.enum(['early_bird', 'night_owl', 'flexible']).optional(),
-  cleanliness: z.enum(['very_clean', 'somewhat_clean', 'flexible']).optional(),
-  smoking: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
-  partying: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
-  interests: z.string().trim().max(300).optional().transform((value) =>
-    value ? value.split(',').map((interest) => interest.trim()).filter(Boolean).slice(0, 10) : undefined
-  ),
-  sort: z.enum(['newest', 'budget-asc', 'budget-desc', 'age-asc', 'age-desc']).default('newest'),
-}).strict().refine(
-  (value) => value.minBudget === undefined || value.maxBudget === undefined || value.minBudget <= value.maxBudget,
-  { message: 'minBudget cannot exceed maxBudget', path: ['minBudget'] }
-);
+export const roommateSearchQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(12),
+    search: z.string().trim().max(100).optional(),
+    university: z.string().trim().max(255).optional(),
+    minBudget: z.coerce.number().min(0).max(100000).optional(),
+    maxBudget: z.coerce.number().min(0).max(100000).optional(),
+    sleepSchedule: z.enum(['early_bird', 'night_owl', 'flexible']).optional(),
+    cleanliness: z.enum(['very_clean', 'somewhat_clean', 'flexible']).optional(),
+    smoking: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    partying: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    interests: z
+      .string()
+      .trim()
+      .max(300)
+      .optional()
+      .transform((value) =>
+        value
+          ? value
+              .split(',')
+              .map((interest) => interest.trim())
+              .filter(Boolean)
+              .slice(0, 10)
+          : undefined
+      ),
+    sort: z.enum(['newest', 'budget-asc', 'budget-desc', 'age-asc', 'age-desc']).default('newest'),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.minBudget === undefined ||
+      value.maxBudget === undefined ||
+      value.minBudget <= value.maxBudget,
+    { message: 'minBudget cannot exceed maxBudget', path: ['minBudget'] }
+  );
 
 // Message Validations
-export const createConversationSchema = z.object({
-  recipientId: z.string().cuid().optional(),
-  contextType: z.enum(['marketplace', 'listing', 'roommate']).optional(),
-  resourceId: z.string().cuid().optional(),
-}).strict().superRefine((value, context) => {
-  if (value.contextType && !value.resourceId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['resourceId'], message: 'A resource ID is required for contextual conversations' });
-  }
-  if (value.resourceId && !value.contextType) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['contextType'], message: 'A context type is required for contextual conversations' });
-  }
-  if (value.contextType && value.recipientId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['recipientId'], message: 'Recipient is resolved from the resource owner' });
-  }
-  if (!value.contextType && !value.recipientId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['recipientId'], message: 'A recipient or resource context is required' });
-  }
-});
+export const createConversationSchema = z
+  .object({
+    recipientId: z.string().cuid().optional(),
+    contextType: z.enum(['marketplace', 'listing', 'roommate']).optional(),
+    resourceId: z.string().cuid().optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.contextType && !value.resourceId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['resourceId'],
+        message: 'A resource ID is required for contextual conversations',
+      });
+    }
+    if (value.resourceId && !value.contextType) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['contextType'],
+        message: 'A context type is required for contextual conversations',
+      });
+    }
+    if (value.contextType && value.recipientId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['recipientId'],
+        message: 'Recipient is resolved from the resource owner',
+      });
+    }
+    if (!value.contextType && !value.recipientId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['recipientId'],
+        message: 'A recipient or resource context is required',
+      });
+    }
+  });
 
-export const conversationListQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).max(100000).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-  search: z.string().trim().max(100).optional(),
-}).strict();
+export const conversationListQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+    search: z.string().trim().max(100).optional(),
+  })
+  .strict();
 
-export const conversationMessagesQuerySchema = z.object({
-  before: z.string().cuid().optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(30),
-}).strict();
+export const conversationMessagesQuerySchema = z
+  .object({
+    before: z.string().cuid().optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(30),
+  })
+  .strict();
 
-export const sendMessageSchema = z.object({
-  content: z.string().trim().min(1, 'Message content is required').max(5000),
-  clientMessageId: z.string().uuid(),
-}).strict();
+export const sendMessageSchema = z
+  .object({
+    content: z.string().trim().min(1, 'Message content is required').max(5000),
+    clientMessageId: z.string().uuid(),
+  })
+  .strict();
 
 export const conversationIdParamsSchema = z.object({
   id: z.string().cuid(),
 });
 
 // Notification Validations
-export const notificationTypeSchema = z.enum(['message', 'tour', 'listing', 'roommate', 'product', 'account']);
-export const notificationListQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).max(1000000).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  filter: z.enum(['all', 'unread']).default('all'),
-  type: notificationTypeSchema.optional(),
-}).strict();
-export const notificationIdParamsSchema = z.object({
-  id: z.string().cuid(),
-}).strict();
-export const notificationPreferencesSchema = z.object({
-  messages: z.boolean(),
-  tours: z.boolean(),
-  listings: z.boolean(),
-  roommates: z.boolean(),
-  products: z.boolean(),
-}).strict();
+export const notificationTypeSchema = z.enum([
+  'message',
+  'tour',
+  'listing',
+  'roommate',
+  'product',
+  'account',
+]);
+export const notificationListQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    filter: z.enum(['all', 'unread']).default('all'),
+    type: notificationTypeSchema.optional(),
+  })
+  .strict();
+export const notificationIdParamsSchema = z
+  .object({
+    id: z.string().cuid(),
+  })
+  .strict();
+export const notificationPreferencesSchema = z
+  .object({
+    messages: z.boolean(),
+    tours: z.boolean(),
+    listings: z.boolean(),
+    roommates: z.boolean(),
+    products: z.boolean(),
+  })
+  .strict();
 
 // Saved Item Validations
 export const createSavedItemSchema = z.object({
