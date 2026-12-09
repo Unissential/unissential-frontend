@@ -2,9 +2,24 @@ import prisma from '@/config/database';
 import { Listing, Prisma, User } from '@prisma/client';
 import { ListingDTO, CreateListingPayload } from '@/types';
 import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+import {
+  cleanupImageAssets,
+  detachResourceImageAssets,
+  syncResourceImageAssets,
+} from './image-asset.service';
 
 type ListingWithOwner = Listing & {
-  owner: Pick<User, 'id' | 'name' | 'university' | 'isVerified' | 'profilePicture' | 'bio' | 'createdAt' | 'updatedAt'>;
+  owner: Pick<
+    User,
+    | 'id'
+    | 'name'
+    | 'university'
+    | 'isVerified'
+    | 'profilePicture'
+    | 'bio'
+    | 'createdAt'
+    | 'updatedAt'
+  >;
 };
 type ListingInput = Omit<
   CreateListingPayload,
@@ -184,9 +199,13 @@ export class ListingService {
       data.availableTo = new Date(data.availableTo);
     }
 
-    const listing = await prisma.listing.create({
-      data,
-      include: { owner: true },
+    const listing = await prisma.$transaction(async (tx) => {
+      const created = await tx.listing.create({
+        data,
+        include: { owner: true },
+      });
+      await syncResourceImageAssets(tx, userId, 'listing', 'listing', created.id, payload.images);
+      return created;
     });
 
     return this.formatListingDTO(listing);
@@ -242,13 +261,21 @@ export class ListingService {
       throw new Error('Availability end must be on or after availability start');
     }
 
-    const updated = await prisma.listing.update({
-      where: { id },
-      data,
-      include: { owner: true },
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.listing.update({
+        where: { id },
+        data,
+        include: { owner: true },
+      });
+      const removed =
+        data.images === undefined
+          ? []
+          : await syncResourceImageAssets(tx, userId, 'listing', 'listing', id, data.images);
+      return { updated, removed };
     });
 
-    return this.formatListingDTO(updated);
+    await cleanupImageAssets(result.removed);
+    return this.formatListingDTO(result.updated);
   }
 
   /**
@@ -268,9 +295,12 @@ export class ListingService {
       throw new Error('Unauthorized - only the listing owner can delete this listing');
     }
 
-    await prisma.listing.delete({
-      where: { id },
+    const assets = await prisma.$transaction(async (tx) => {
+      const detached = await detachResourceImageAssets(tx, 'listing', id);
+      await tx.listing.delete({ where: { id } });
+      return detached;
     });
+    await cleanupImageAssets(assets);
   }
 
   /**
@@ -301,7 +331,11 @@ export class ListingService {
   /**
    * Toggle listing availability
    */
-  static async toggleAvailability(id: string, userId: string, isAvailable: boolean): Promise<ListingDTO> {
+  static async toggleAvailability(
+    id: string,
+    userId: string,
+    isAvailable: boolean
+  ): Promise<ListingDTO> {
     // Verify ownership
     const listing = await prisma.listing.findUnique({
       where: { id },

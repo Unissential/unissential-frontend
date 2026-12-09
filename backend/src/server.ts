@@ -5,6 +5,7 @@ import app from '@/app';
 import prisma from '@/config/database';
 import { attachMessagingRealtime, getMessagingRealtime } from '@/services/messaging.realtime';
 import { logSafeError } from '@/utils/safe-errors';
+import { validateImageStorageConfiguration } from '@/services/image-storage.service';
 
 const PORT = Number(process.env.PORT || 5000);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -12,8 +13,10 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 }
 const HOST = process.env.HOST || '0.0.0.0';
 const NODE_ENV = process.env.NODE_ENV || 'development';
+validateImageStorageConfiguration();
 
-const clientUrl = process.env.CLIENT_URL || (NODE_ENV === 'production' ? '' : 'http://localhost:3000');
+const clientUrl =
+  process.env.CLIENT_URL || (NODE_ENV === 'production' ? '' : 'http://localhost:3000');
 const server = createServer(app);
 attachMessagingRealtime(server, clientUrl);
 

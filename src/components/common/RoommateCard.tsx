@@ -1,10 +1,10 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { Heart } from 'lucide-react';
 import { RoommateProfileDTO } from '@/types/api';
 import { useSavedResource } from '@/hooks/useSavedResource';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 export function RoommateCard({ roommate }: { roommate: RoommateProfileDTO }) {
   const { isSaved, isLoading, error, toggle } = useSavedResource('roommate', roommate.id);
@@ -13,13 +13,15 @@ export function RoommateCard({ roommate }: { roommate: RoommateProfileDTO }) {
     <article className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-lg transition-shadow hover:shadow-2xl">
       <div className="relative flex h-48 items-center justify-center bg-gradient-to-br from-primary-400 to-primary-600">
         {roommate.user.profilePicture ? (
-          <Image
+          <SafeImage
             src={roommate.user.profilePicture}
             alt={roommate.user.name}
             width={400}
             height={224}
             unoptimized
             className="h-full w-full object-cover"
+            fallback={roommate.user.name.charAt(0).toUpperCase()}
+            fallbackClassName="h-full w-full bg-gradient-to-br from-primary-400 to-primary-600 text-6xl font-bold text-white"
           />
         ) : (
           <span className="text-6xl font-bold text-white" aria-hidden="true">

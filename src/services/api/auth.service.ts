@@ -94,7 +94,7 @@ export const authService = {
   /**
    * Update profile
    */
-  async updateProfile(name?: string, bio?: string, profilePicture?: string) {
+  async updateProfile(name?: string, bio?: string, profilePicture?: string | null) {
     const result = await apiCall<UserDTO>('/auth/profile', {
       method: 'PUT',
       body: JSON.stringify({ name, bio, profilePicture }),

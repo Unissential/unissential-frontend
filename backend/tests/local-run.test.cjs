@@ -13,7 +13,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'day022-launcher-'));
 const directory = path.join(root, 'Unissential');
 const file = path.join(directory, 'backend.env');
 fs.mkdirSync(directory);
-const target = 'postgresql://unissential_test:synthetic-only@127.0.0.1:55433/unissential_test?schema=public';
+const target =
+  'postgresql://unissential_test:synthetic-only@127.0.0.1:55436/unissential_test_day022_cdbe73959190_migration?schema=public';
 
 function config(value) {
   fs.writeFileSync(file, `DATABASE_URL="${value}"\nPORT=5000\n`);
@@ -30,7 +31,8 @@ test('local settings are loaded without modifying the parent environment', () =>
 
 test('wrong targets, connection options and conflicting inherited URLs fail closed', () => {
   for (const value of [
-    target.replace('55433', '5432'),
+    target.replace('55436', '55433'),
+    target.replace('unissential_test_day022_cdbe73959190_migration', 'unissential_test'),
     target.replace('127.0.0.1', 'localhost'),
     target.replace('unissential_test:', 'postgres:'),
     `${target}&host=other`,
@@ -40,19 +42,27 @@ test('wrong targets, connection options and conflicting inherited URLs fail clos
     assert.throws(() => localEnvironment({ LOCALAPPDATA: root }));
   }
   config(target);
-  assert.throws(() => localEnvironment({ LOCALAPPDATA: root, DATABASE_URL: `${target}&other=1` }),
-    /Inherited DATABASE_URL conflicts/);
+  assert.throws(
+    () => localEnvironment({ LOCALAPPDATA: root, DATABASE_URL: `${target}&other=1` }),
+    /Inherited DATABASE_URL conflicts/
+  );
 });
 
 test('maintenance credentials are accepted only for restricted Prisma commands', () => {
-  const options = encodeURIComponent('-c role=unissential_test -c lock_timeout=250ms -c statement_timeout=20000ms');
-  const maintenance = `postgresql://day022_offline_maint:temporary-only@127.0.0.1:55433/unissential_test?schema=public&options=${options}`;
+  const options = encodeURIComponent(
+    '-c role=unissential_test -c lock_timeout=250ms -c statement_timeout=20000ms'
+  );
+  const maintenance = `postgresql://day022_offline_maint:temporary-only@127.0.0.1:55436/unissential_test_day022_cdbe73959190_migration?schema=public&options=${options}`;
   config(maintenance);
-  assert.equal(localEnvironment({ LOCALAPPDATA: root }, 'win32', 'prisma').DATABASE_URL, maintenance);
-  assert.throws(() => localEnvironment({ LOCALAPPDATA: root }, 'win32', 'start'),
-    /approved target/);
-  assert.throws(() => localEnvironment({ LOCALAPPDATA: root }, 'win32', 'dev'),
-    /approved target/);
+  assert.equal(
+    localEnvironment({ LOCALAPPDATA: root }, 'win32', 'prisma').DATABASE_URL,
+    maintenance
+  );
+  assert.throws(
+    () => localEnvironment({ LOCALAPPDATA: root }, 'win32', 'start'),
+    /approved target/
+  );
+  assert.throws(() => localEnvironment({ LOCALAPPDATA: root }, 'win32', 'dev'), /approved target/);
 });
 
 test('missing configuration and unsupported commands fail explicitly', () => {
@@ -66,8 +76,13 @@ test('backend and Prisma commands use the intended executable arguments', () => 
   assert.deepEqual(command('start', []), ['dist/server.js']);
   const dev = command('dev', []);
   assert.match(dev[0], /ts-node-dev/);
-  assert.deepEqual(dev.slice(1), ['--respawn', '--transpile-only', '--require',
-    'tsconfig-paths/register', 'src/server.ts']);
+  assert.deepEqual(dev.slice(1), [
+    '--respawn',
+    '--transpile-only',
+    '--require',
+    'tsconfig-paths/register',
+    'src/server.ts',
+  ]);
   const prisma = command('prisma', ['migrate', 'status']);
   assert.match(prisma[0], /prisma/);
   assert.deepEqual(prisma.slice(1), ['migrate', 'status']);
@@ -82,8 +97,12 @@ test('the Prisma child inherits local configuration without printing its secret'
   config(target);
   const env = { ...process.env, LOCALAPPDATA: root };
   delete env.DATABASE_URL;
-  const result = spawnSync(process.execPath, [launcher,
-    'prisma', '--version'], { cwd: __dirname, env, encoding: 'utf8', timeout: 30000 });
+  const result = spawnSync(process.execPath, [launcher, 'prisma', '--version'], {
+    cwd: __dirname,
+    env,
+    encoding: 'utf8',
+    timeout: 30000,
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /prisma/i);
   assert.doesNotMatch(result.stdout + result.stderr, /synthetic-only/);
@@ -94,12 +113,19 @@ test('the normal backend child receives the approved URL and settings', () => {
   const dist = path.join(root, 'dist');
   const entry = path.join(dist, 'server.js');
   fs.mkdirSync(dist);
-  fs.writeFileSync(entry, "if (process.env.PORT !== '5000' || new URL(process.env.DATABASE_URL).port !== '55433') process.exit(1);\n");
+  fs.writeFileSync(
+    entry,
+    "if (process.env.PORT !== '5000' || new URL(process.env.DATABASE_URL).port !== '55436') process.exit(1);\n"
+  );
   const env = { ...process.env, LOCALAPPDATA: root };
   delete env.DATABASE_URL;
   delete env.PORT;
-  const result = spawnSync(process.execPath, [launcher,
-    'start'], { cwd: root, env, encoding: 'utf8', timeout: 10000 });
+  const result = spawnSync(process.execPath, [launcher, 'start'], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+    timeout: 10000,
+  });
   fs.unlinkSync(entry);
   fs.rmdirSync(dist);
   assert.equal(result.status, 0, result.stderr);

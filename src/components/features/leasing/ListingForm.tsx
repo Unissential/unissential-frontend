@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Container } from '@/components/ui';
+import { Container, ImageUpload } from '@/components/ui';
 import { useToast } from '@/contexts/ToastContext';
 import { listingService } from '@/services/api/listing.service';
 import { ListingDTO, ListingPayload } from '@/types/api';
@@ -23,6 +23,12 @@ const imageUrlsSchema = z.string().superRefine((value, context) => {
   }
   if (
     urls.some((url) => {
+      if (
+        /^\/api\/uploads\/images\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+          url
+        )
+      )
+        return false;
       try {
         const parsed = new URL(url);
         return parsed.protocol !== 'https:' && parsed.protocol !== 'http:';
@@ -33,7 +39,7 @@ const imageUrlsSchema = z.string().superRefine((value, context) => {
   ) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
-      message: 'Every image must be a valid HTTP(S) URL',
+      message: 'Every image must be an HTTP(S) URL or an uploaded image',
     });
   }
 });
@@ -114,6 +120,8 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<ListingFormData>({
     resolver: zodResolver(listingFormSchema),
@@ -137,6 +145,10 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
       leaseDuration: (listing?.leaseDuration as ListingFormData['leaseDuration'] | null) ?? '',
     },
   });
+  const imageUrls = watch('images')
+    .split(/\r?\n/)
+    .map((url) => url.trim())
+    .filter(Boolean);
 
   const onSubmit = async (data: ListingFormData) => {
     setIsLoading(true);
@@ -434,18 +446,30 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
             )}
           </div>
 
-          <div>
+          <div className="space-y-4">
+            <ImageUpload
+              label="Property images"
+              purpose="listing"
+              persistedImages={listing?.images ?? []}
+              value={imageUrls}
+              onChange={(images) =>
+                setValue('images', images.join('\n'), {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            />
             <label
               htmlFor="listing-images"
               className="block text-sm font-semibold text-gray-900 mb-2"
             >
-              Image URLs
+              Existing image URLs
             </label>
             <textarea
               id="listing-images"
               {...register('images')}
               rows={3}
-              placeholder="Enter one HTTP(S) image URL per line"
+              placeholder="Optional: enter one HTTP(S) image URL per line"
               className="w-full px-4 py-2 border border-gray-300 rounded-lg"
             />
             {errors.images && <p className="mt-1 text-sm text-red-600">{errors.images.message}</p>}

@@ -2,12 +2,12 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, develop, staging ]
+    branches: [main, develop, staging]
   pull_request:
-    branches: [ main, develop ]
+    branches: [main, develop]
 
 env:
-  NODE_VERSION: '18'
+  NODE_VERSION: '24'
   CACHE_NAME: 'unissential-cache'
 
 jobs:
@@ -17,32 +17,32 @@ jobs:
   quality:
     name: Code Quality & Build
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-      
+
       - name: Install dependencies
         run: npm ci --include=dev
-      
+
       - name: Run linter
         run: npm run lint
         continue-on-error: false
-      
+
       - name: Check formatting
         run: npm run format:check
         continue-on-error: false
-      
+
       - name: Type check
         run: npx --no-install tsc --noEmit
         continue-on-error: false
-      
+
       - name: Build
         run: npm run build
         continue-on-error: false
@@ -53,15 +53,15 @@ jobs:
   security:
     name: Security Scan
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
+
       - name: Run npm audit
         run: npm audit --audit-level=moderate
         continue-on-error: true
-      
+
       - name: Check for secrets
         uses: trufflesecurity/trufflehog@main
         with:

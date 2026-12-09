@@ -1,12 +1,12 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { Heart, MapPin, Calendar } from 'lucide-react';
 import { MarketplaceProduct } from '@/types/marketplace';
 import { cn } from '@/lib/utils';
 import { formatDistance } from '@/lib/distance';
 import { useState } from 'react';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 interface ProductCardProps {
   product: MarketplaceProduct;
@@ -58,7 +58,7 @@ export function ProductCard({ product, onFavorite, isFavorited = false }: Produc
         <div className="rounded-xl overflow-hidden bg-white border border-neutral-200 shadow-sm hover:shadow-md transition-all duration-300 h-full flex flex-col">
           {/* Image Container */}
           <div className="relative overflow-hidden bg-neutral-100 aspect-square">
-            <Image
+            <SafeImage
               src={product.images?.[0] || '/placeholder.jpg'}
               alt={product.title}
               fill
@@ -141,7 +141,7 @@ export function ProductCard({ product, onFavorite, isFavorited = false }: Produc
             <div className="border-t border-neutral-100 pt-3 mt-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 relative rounded-full overflow-hidden flex-shrink-0 ring-1 ring-neutral-200">
-                  <Image
+                  <SafeImage
                     src={product.seller.avatar || '/default-avatar.jpg'}
                     alt={product.seller.name}
                     fill

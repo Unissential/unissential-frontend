@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import {
@@ -23,6 +22,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { messagingService } from '@/services/api/messaging.service';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -231,7 +231,7 @@ export default function ProductDetailPage() {
           <div className="lg:col-span-2 space-y-4">
             {/* Main Image */}
             <div className="relative bg-neutral-100 rounded-lg overflow-hidden aspect-square lg:h-96">
-              <Image
+              <SafeImage
                 src={product.images[selectedImage]}
                 unoptimized
                 alt={product.title}
@@ -288,7 +288,7 @@ export default function ProductDetailPage() {
                         : 'border-transparent hover:border-neutral-300'
                     )}
                   >
-                    <Image
+                    <SafeImage
                       src={image}
                       unoptimized
                       alt={`${product.title} ${index + 1}`}
@@ -407,7 +407,7 @@ export default function ProductDetailPage() {
 
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 relative rounded-full overflow-hidden flex-shrink-0">
-                  <Image
+                  <SafeImage
                     src={
                       product.seller.profilePicture ||
                       product.seller.avatar ||
@@ -464,7 +464,7 @@ export default function ProductDetailPage() {
                 <Link key={relProduct.id} href={`/marketplace/${relProduct.id}`}>
                   <div className="group cursor-pointer bg-white rounded-lg overflow-hidden hover:shadow-lg transition-shadow">
                     <div className="relative bg-neutral-100 aspect-square">
-                      <Image
+                      <SafeImage
                         src={relProduct.images[0]}
                         unoptimized
                         alt={relProduct.title}

@@ -38,7 +38,9 @@ export class AuthController {
     try {
       const { user, notification } = await AuthService.verifyEmail(req.body.token);
       await broadcastNewNotification(user.id, notification);
-      return res.status(200).json({ success: true, data: user, message: 'Email verified successfully' });
+      return res
+        .status(200)
+        .json({ success: true, data: user, message: 'Email verified successfully' });
     } catch (error) {
       if (error instanceof Error && error.message === 'Invalid or expired verification token') {
         return res.status(400).json({ success: false, error: error.message });
@@ -53,16 +55,27 @@ export class AuthController {
   }
 
   static async getMe(req: AuthRequest, res: Response) {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     return res.status(200).json({ success: true, data: await AuthService.getUserById(req.userId) });
   }
 
   static async updateProfile(req: AuthRequest, res: Response) {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     return res.status(200).json({
       success: true,
       data: await AuthService.updateProfile(req.userId, req.body),
     });
+  }
+
+  static async deleteAccount(req: AuthRequest, res: Response): Promise<Response> {
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
+    const sessions = await AuthService.deleteAccount(req.userId);
+    for (const sessionHash of sessions) disconnectSessionSockets(sessionHash);
+    res.clearCookie('unissential_session', cookieOptions);
+    return res.status(200).json({ success: true });
   }
 
   static async logout(req: AuthRequest, res: Response) {

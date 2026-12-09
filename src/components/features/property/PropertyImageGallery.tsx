@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 interface PropertyImageGalleryProps {
   images: Array<{
@@ -45,7 +45,7 @@ export const PropertyImageGallery: React.FC<PropertyImageGalleryProps> = ({ imag
         transition={{ duration: 0.4 }}
         className="relative w-full rounded-2xl overflow-hidden bg-neutral-100 aspect-video md:aspect-[16/9]"
       >
-        <Image
+        <SafeImage
           src={currentImage.url}
           unoptimized
           alt={currentImage.alt}
@@ -106,7 +106,7 @@ export const PropertyImageGallery: React.FC<PropertyImageGalleryProps> = ({ imag
                 : 'ring-1 ring-neutral-200 hover:ring-neutral-300'
             }`}
           >
-            <Image
+            <SafeImage
               src={image.url}
               alt={image.alt}
               fill
