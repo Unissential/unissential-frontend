@@ -30,10 +30,12 @@ export async function apiCall<T, P = Pagination>(
 ): Promise<ApiResponse<T, P>> {
   try {
     const url = `${API_BASE_URL}${endpoint}`;
+    const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...((options?.headers as Record<string, string>) || {}),
     };
+    if (isFormData) delete headers['Content-Type'];
 
     const response = await fetch(url, {
       ...options,

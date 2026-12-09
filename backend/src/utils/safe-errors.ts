@@ -10,17 +10,25 @@ const expectedErrors: Record<string, number> = {
   'User not found': 404,
   'You already have a roommate profile': 400,
   'Create a roommate profile first': 400,
+  'One or more uploaded images are unavailable': 400,
+  'One or more uploaded images are already in use': 409,
+  'Image resource is unavailable': 400,
 };
 
 export function logSafeError(operation: string, error: unknown): void {
-  const code = error instanceof Prisma.PrismaClientKnownRequestError &&
-    /^P\d{4}$/.test(error.code) ? error.code : undefined;
+  const code =
+    error instanceof Prisma.PrismaClientKnownRequestError && /^P\d{4}$/.test(error.code)
+      ? error.code
+      : undefined;
   console.error('Operation failed', { operation, ...(code ? { code } : {}) });
 }
 
 export function respondToServiceError(res: Response, error: unknown, operation: string): void {
-  if (error instanceof Error && error.constructor === Error &&
-      Object.prototype.hasOwnProperty.call(expectedErrors, error.message)) {
+  if (
+    error instanceof Error &&
+    error.constructor === Error &&
+    Object.prototype.hasOwnProperty.call(expectedErrors, error.message)
+  ) {
     res.status(expectedErrors[error.message]).json({ success: false, error: error.message });
     return;
   }

@@ -2,6 +2,11 @@ import prisma from '@/config/database';
 import { Prisma } from '@prisma/client';
 import { MarketplaceProductDTO, CreateMarketplaceProductPayload } from '@/types';
 import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+import {
+  cleanupImageAssets,
+  detachResourceImageAssets,
+  syncResourceImageAssets,
+} from './image-asset.service';
 
 const sellerSelect = { id: true, name: true, isVerified: true, profilePicture: true } as const;
 type ProductWithSeller = Prisma.MarketplaceProductGetPayload<{
@@ -116,12 +121,23 @@ export class MarketplaceService {
     userId: string,
     payload: CreateMarketplaceProductPayload
   ): Promise<MarketplaceProductDTO> {
-    const product = await prisma.marketplaceProduct.create({
-      data: {
-        ...payload,
-        sellerId: userId,
-      },
-      include: { seller: { select: sellerSelect } },
+    const product = await prisma.$transaction(async (tx) => {
+      const created = await tx.marketplaceProduct.create({
+        data: {
+          ...payload,
+          sellerId: userId,
+        },
+        include: { seller: { select: sellerSelect } },
+      });
+      await syncResourceImageAssets(
+        tx,
+        userId,
+        'marketplace',
+        'marketplace',
+        created.id,
+        payload.images
+      );
+      return created;
     });
 
     return this.formatProductDTO(product);
@@ -148,13 +164,28 @@ export class MarketplaceService {
       throw new Error('Unauthorized to update this product');
     }
 
-    const updated = await prisma.marketplaceProduct.update({
-      where: { id },
-      data: payload,
-      include: { seller: { select: sellerSelect } },
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.marketplaceProduct.update({
+        where: { id },
+        data: payload,
+        include: { seller: { select: sellerSelect } },
+      });
+      const removed =
+        payload.images === undefined
+          ? []
+          : await syncResourceImageAssets(
+              tx,
+              userId,
+              'marketplace',
+              'marketplace',
+              id,
+              payload.images
+            );
+      return { updated, removed };
     });
 
-    return this.formatProductDTO(updated);
+    await cleanupImageAssets(result.removed);
+    return this.formatProductDTO(result.updated);
   }
 
   /**
@@ -199,9 +230,12 @@ export class MarketplaceService {
       throw new Error('Unauthorized to delete this product');
     }
 
-    await prisma.marketplaceProduct.delete({
-      where: { id },
+    const assets = await prisma.$transaction(async (tx) => {
+      const detached = await detachResourceImageAssets(tx, 'marketplace', id);
+      await tx.marketplaceProduct.delete({ where: { id } });
+      return detached;
     });
+    await cleanupImageAssets(assets);
   }
 
   /**

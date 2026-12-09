@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { CheckCircle, Star, MessageCircle } from 'lucide-react';
 import { PropertyHost } from '@/types/property';
 import { messagingService } from '@/services/api/messaging.service';
 import { useAuth } from '@/contexts/AuthContext';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 interface HostProfileCardProps {
   host: PropertyHost;
@@ -55,7 +55,13 @@ export const HostProfileCard: React.FC<HostProfileCardProps> = ({ host, listingI
             whileHover={{ scale: 1.05 }}
             className="relative w-16 h-16 flex-shrink-0 rounded-full overflow-hidden"
           >
-            <Image src={host.avatar} alt={host.name} fill unoptimized className="object-cover" />
+            <SafeImage
+              src={host.avatar}
+              alt={host.name}
+              fill
+              unoptimized
+              className="object-cover"
+            />
           </motion.div>
 
           {/* Host Info */}

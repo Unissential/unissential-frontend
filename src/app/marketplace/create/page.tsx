@@ -1,14 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
 import { useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { ArrowLeft, Loader, AlertCircle } from 'lucide-react';
-import { Container } from '@/components/ui';
+import { Container, ImageUpload } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { marketplaceService } from '@/services/api/marketplace.service';
@@ -33,7 +32,23 @@ const productSchema = z.object({
     z.enum(['pickup', 'delivery', 'both']).optional()
   ),
   images: z
-    .array(z.string().url())
+    .array(
+      z.string().refine((value) => {
+        if (
+          /^\/api\/uploads\/images\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+            value
+          )
+        )
+          return true;
+        try {
+          const parsed = new URL(value);
+          if (/^\/api\/uploads\/images\/[0-9a-f-]{36}$/.test(parsed.pathname)) return false;
+          return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+        } catch {
+          return false;
+        }
+      })
+    )
     .min(1, 'At least one image is required')
     .max(10, 'Maximum 10 images'),
   isAvailable: z.boolean().optional().default(true),
@@ -62,6 +77,7 @@ function CreateProductContent() {
   const [isLoadingProduct, setIsLoadingProduct] = useState(false);
   const [productLoaded, setProductLoaded] = useState(false);
   const [productId, setProductId] = useState<string | null>(null);
+  const [persistedImages, setPersistedImages] = useState<string[]>([]);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [imageInput, setImageInput] = useState('');
@@ -113,6 +129,7 @@ function CreateProductContent() {
           images: product.images,
           isAvailable: product.isAvailable,
         });
+        setPersistedImages(product.images);
         setProductLoaded(true);
       })
       .catch((loadError: unknown) => {
@@ -140,11 +157,6 @@ function CreateProductContent() {
       setValue('images', updatedUrls, { shouldValidate: true });
       setImageInput('');
     }
-  };
-
-  const handleRemoveImage = (index: number) => {
-    const updatedUrls = imageUrls.filter((_, i) => i !== index);
-    setValue('images', updatedUrls, { shouldValidate: true });
   };
 
   const onSubmit = async (data: ProductFormData) => {
@@ -381,10 +393,17 @@ function CreateProductContent() {
           </div>
 
           {/* Images */}
-          <div>
+          <div className="space-y-4">
             <label className="block text-sm font-semibold text-gray-900 mb-2">
               Images * (Min 1, Max 10)
             </label>
+            <ImageUpload
+              label="Product images"
+              purpose="marketplace"
+              persistedImages={persistedImages}
+              value={imageUrls}
+              onChange={(images) => setValue('images', images, { shouldValidate: true })}
+            />
             <div className="flex gap-2 mb-4">
               <input
                 type="url"
@@ -403,31 +422,6 @@ function CreateProductContent() {
               </button>
             </div>
 
-            {/* Image Preview */}
-            {imageUrls.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
-                {imageUrls.map((url, index) => (
-                  <div key={index} className="relative group">
-                    <Image
-                      src={url}
-                      alt={`Product ${index + 1}`}
-                      width={128}
-                      height={128}
-                      unoptimized
-                      className="w-full h-32 object-cover rounded-lg"
-                      style={{ objectFit: 'cover' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveImage(index)}
-                      className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-lg transition-opacity"
-                    >
-                      <span className="text-white text-sm font-semibold">Remove</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
             <p className="text-xs text-gray-600">{imageUrls.length}/10 images added</p>
             {errors.images && (
               <p className="mt-1 text-sm text-red-600">

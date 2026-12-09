@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { ConversationDTO, MessageDTO } from '@/types/api';
 import { messagingService } from '@/services/api/messaging.service';
 import { getMessagingSocket } from '@/services/api/messaging-socket';
+import { SafeImage } from '@/components/ui/SafeImage';
 
 function otherParticipant(conversation: ConversationDTO, userId: string) {
   return (
@@ -25,6 +26,45 @@ function initials(name: string | undefined) {
       .map((part) => part[0])
       .join('')
       .toUpperCase() || '?'
+  );
+}
+
+function ConversationAvatar({
+  name,
+  profilePicture,
+  size,
+  isOnline = false,
+}: {
+  name: string | undefined;
+  profilePicture: string | null | undefined;
+  size: 'header' | 'list';
+  isOnline?: boolean;
+}) {
+  const dimensions = size === 'header' ? 'h-10 w-10' : 'h-11 w-11';
+
+  return (
+    <span
+      className={`relative flex ${dimensions} flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-100 font-semibold text-primary-800`}
+    >
+      {profilePicture ? (
+        <SafeImage
+          src={profilePicture}
+          alt={name ? `${name} avatar` : 'Student avatar'}
+          fill
+          unoptimized
+          fallback={initials(name)}
+          fallbackClassName="bg-primary-100 font-semibold text-primary-800"
+        />
+      ) : (
+        <span aria-hidden="true">{initials(name)}</span>
+      )}
+      {isOnline && (
+        <span
+          className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500"
+          aria-label="Online"
+        />
+      )}
+    </span>
   );
 }
 
@@ -536,15 +576,12 @@ export default function MessagesPage() {
                     aria-current={selectedId === conversation.id ? 'true' : undefined}
                     className={`flex w-full min-w-0 items-center gap-3 border-b border-neutral-100 p-4 text-left transition-colors hover:bg-neutral-50 ${selectedId === conversation.id ? 'bg-primary-50' : ''}`}
                   >
-                    <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 font-semibold text-primary-800">
-                      {initials(person?.name)}
-                      {person && onlineUserIds.includes(person.id) && (
-                        <span
-                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500"
-                          aria-label="Online"
-                        />
-                      )}
-                    </span>
+                    <ConversationAvatar
+                      name={person?.name}
+                      profilePicture={person?.profilePicture}
+                      size="list"
+                      isOnline={Boolean(person && onlineUserIds.includes(person.id))}
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-neutral-900">
                         {person?.name || 'Student'}
@@ -602,9 +639,11 @@ export default function MessagesPage() {
                 >
                   <ArrowLeft size={20} />
                 </button>
-                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 font-semibold text-primary-800">
-                  {initials(participant?.name)}
-                </span>
+                <ConversationAvatar
+                  name={participant?.name}
+                  profilePicture={participant?.profilePicture}
+                  size="header"
+                />
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate font-bold text-neutral-900">
                     {participant?.name || 'Conversation'}

@@ -8,6 +8,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { authService } from '@/services/api/auth.service';
 import { notificationService } from '@/services/api/notification.service';
 import { NotificationPreferencesDTO } from '@/types/api';
+import { ImageUpload } from '@/components/ui';
 
 const container = {
   hidden: { opacity: 0 },
@@ -84,7 +85,7 @@ export default function SettingsPage() {
       const updated = await authService.updateProfile(
         profileData.name,
         profileData.bio,
-        profileData.profilePicture || undefined
+        profileData.profilePicture || null
       );
       updateUser(updated);
       setIsEditing(false);
@@ -310,11 +311,24 @@ export default function SettingsPage() {
 
         {isEditing ? (
           <div className="space-y-4">
+            <ImageUpload
+              label="Profile picture"
+              purpose="avatar"
+              maxImages={1}
+              persistedImages={profileData.profilePicture ? [profileData.profilePicture] : []}
+              value={profileData.profilePicture ? [profileData.profilePicture] : []}
+              onChange={(images) =>
+                setProfileData((current) => ({
+                  ...current,
+                  profilePicture: images[0] ?? '',
+                }))
+              }
+            />
             {[
               { label: 'Full Name', key: 'name' },
               { label: 'Email', key: 'email', type: 'email' },
               { label: 'University', key: 'university' },
-              { label: 'Profile Picture URL', key: 'profilePicture', type: 'url' },
+              { label: 'Profile Picture URL (optional)', key: 'profilePicture', type: 'url' },
               { label: 'Bio', key: 'bio', type: 'textarea' },
             ].map((field) => (
               <div key={field.key}>
