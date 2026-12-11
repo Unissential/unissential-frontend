@@ -1,3 +1,5 @@
+# Set unique DB_PASSWORD and JWT_SECRET values in an untracked environment file,
+# then use docker compose --env-file <file> up. Keep the file out of Git.
 version: '3.9'
 
 services:
@@ -7,7 +9,7 @@ services:
     container_name: unissential-postgres
     environment:
       POSTGRES_USER: ${DB_USER:-unissential_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-***REMOVED***}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME:-unissential_db}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     ports:
@@ -38,8 +40,8 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 5000
-      DATABASE_URL: postgresql://${DB_USER:-unissential_user}:${DB_PASSWORD:-***REMOVED***}@postgres:5432/${DB_NAME:-unissential_db}
-      JWT_SECRET: ${JWT_SECRET:-***REMOVED***}
+      DATABASE_URL: postgresql://${DB_USER:-unissential_user}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-unissential_db}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_EXPIRE: 7d
       CLIENT_URL: http://localhost:3000
     ports:
@@ -82,7 +84,7 @@ services:
     networks:
       - unissential-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000"]
       interval: 30s
       timeout: 10s
       retries: 3

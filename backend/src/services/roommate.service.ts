@@ -6,10 +6,20 @@ import {
   RoommateSearchQuery,
   UpdateRoommateProfilePayload,
 } from '@/validations';
-import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+import { calculatePagination, formatPaginatedResponse, PaginatedResult } from '@/utils/auth';
 
 type RoommateWithUser = RoommateProfile & {
-  user: Pick<User, 'id' | 'name' | 'university' | 'isVerified' | 'profilePicture' | 'bio' | 'createdAt' | 'updatedAt'>;
+  user: Pick<
+    User,
+    | 'id'
+    | 'name'
+    | 'university'
+    | 'isVerified'
+    | 'profilePicture'
+    | 'bio'
+    | 'createdAt'
+    | 'updatedAt'
+  >;
 };
 
 const publicUserSelect = {
@@ -31,7 +41,7 @@ export class RoommateService {
     page: number = 1,
     limit: number = 10,
     filters?: Omit<RoommateSearchQuery, 'page' | 'limit'>
-  ) {
+  ): Promise<PaginatedResult<RoommateProfileDTO>> {
     const { skip, take } = calculatePagination(page, limit);
 
     const where: Prisma.RoommateProfileWhereInput = {};
@@ -73,20 +83,21 @@ export class RoommateService {
       ];
     }
 
-    const orderBy: Prisma.RoommateProfileOrderByWithRelationInput[] = (() => {
-      switch (filters?.sort) {
-        case 'budget-asc':
-          return [{ budget: 'asc' }, { id: 'asc' }];
-        case 'budget-desc':
-          return [{ budget: 'desc' }, { id: 'asc' }];
-        case 'age-asc':
-          return [{ age: 'asc' }, { id: 'asc' }];
-        case 'age-desc':
-          return [{ age: 'desc' }, { id: 'asc' }];
-        default:
-          return [{ createdAt: 'desc' }, { id: 'asc' }];
-      }
-    })();
+    const orderBy: Prisma.RoommateProfileOrderByWithRelationInput[] =
+      ((): Prisma.RoommateProfileOrderByWithRelationInput[] => {
+        switch (filters?.sort) {
+          case 'budget-asc':
+            return [{ budget: 'asc' }, { id: 'asc' }];
+          case 'budget-desc':
+            return [{ budget: 'desc' }, { id: 'asc' }];
+          case 'age-asc':
+            return [{ age: 'asc' }, { id: 'asc' }];
+          case 'age-desc':
+            return [{ age: 'desc' }, { id: 'asc' }];
+          default:
+            return [{ createdAt: 'desc' }, { id: 'asc' }];
+        }
+      })();
 
     const [profiles, total] = await Promise.all([
       prisma.roommateProfile.findMany({
@@ -205,7 +216,7 @@ export class RoommateService {
     userId: string,
     page: number = 1,
     limit: number = 10
-  ) {
+  ): Promise<PaginatedResult<RoommateProfileDTO>> {
     // Get user's profile
     const userProfile = await prisma.roommateProfile.findUnique({
       where: { userId },

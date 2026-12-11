@@ -169,13 +169,15 @@ export class DashboardService {
         href: `/marketplace/${product.id}`,
       })),
       ...(user.roommateProfile
-        ? [{
-            id: `roommate:${user.roommateProfile.id}`,
-            type: 'roommate_profile_created' as const,
-            title: 'Roommate profile created',
-            createdAt: user.roommateProfile.createdAt,
-            href: `/roommates/${user.roommateProfile.id}`,
-          }]
+        ? [
+            {
+              id: `roommate:${user.roommateProfile.id}`,
+              type: 'roommate_profile_created' as const,
+              title: 'Roommate profile created',
+              createdAt: user.roommateProfile.createdAt,
+              href: `/roommates/${user.roommateProfile.id}`,
+            },
+          ]
         : []),
       ...savedListings.map((saved) => ({
         id: `saved-listing:${saved.id}`,
@@ -300,13 +302,14 @@ export class DashboardService {
       roommates: roommateCount,
       total: listingCount + productCount + roommateCount,
     };
-    const total = type === 'lease'
-      ? listingCount
-      : type === 'product'
-        ? productCount
-        : type === 'roommate'
-          ? roommateCount
-          : counts.total;
+    const total =
+      type === 'lease'
+        ? listingCount
+        : type === 'product'
+          ? productCount
+          : type === 'roommate'
+            ? roommateCount
+            : counts.total;
 
     return {
       data,

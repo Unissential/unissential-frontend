@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 
@@ -32,24 +32,33 @@ export function useCurrentUser() {
 /**
  * Hook to manage saved items
  */
-export function useSavedItems() {
-  const [savedItems, setSavedItems] = useState<string[]>([]);
+const savedItemsEvent = 'unissential-saved-items-change';
 
-  useEffect(() => {
-    const saved = localStorage.getItem('saved_items');
-    if (saved) {
-      setSavedItems(JSON.parse(saved));
-    }
-  }, []);
+function subscribeToSavedItems(onChange: () => void) {
+  window.addEventListener('storage', onChange);
+  window.addEventListener(savedItemsEvent, onChange);
+  return () => {
+    window.removeEventListener('storage', onChange);
+    window.removeEventListener(savedItemsEvent, onChange);
+  };
+}
+
+export function useSavedItems() {
+  const saved = useSyncExternalStore(
+    subscribeToSavedItems,
+    () => localStorage.getItem('saved_items'),
+    () => null
+  );
+  const savedItems = useMemo<string[]>(() => (saved ? JSON.parse(saved) : []), [saved]);
 
   const toggleSave = (itemId: string) => {
-    setSavedItems((prev) => {
-      const updated = prev.includes(itemId)
-        ? prev.filter((id) => id !== itemId)
-        : [...prev, itemId];
-      localStorage.setItem('saved_items', JSON.stringify(updated));
-      return updated;
-    });
+    const stored = localStorage.getItem('saved_items');
+    const current: string[] = stored ? JSON.parse(stored) : [];
+    const updated = current.includes(itemId)
+      ? current.filter((id) => id !== itemId)
+      : [...current, itemId];
+    localStorage.setItem('saved_items', JSON.stringify(updated));
+    window.dispatchEvent(new Event(savedItemsEvent));
   };
 
   const isSaved = (itemId: string) => savedItems.includes(itemId);

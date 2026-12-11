@@ -12,7 +12,7 @@ const { RoommateController } = require('../dist/controllers/roommate.controller'
 const { ListingService } = require('../dist/services/listing.service');
 const { RoommateService } = require('../dist/services/roommate.service');
 const { HealthController } = require('../dist/controllers/health.controller');
-const { errorMiddleware, validateRequest } = require('../dist/middleware');
+const { errorMiddleware, requestLogger, validateRequest } = require('../dist/middleware');
 const prisma = require('../dist/config/database').default;
 
 function response() {
@@ -21,6 +21,27 @@ function response() {
     json(body) { this.body = body; return this; },
   };
 }
+
+test('request logs contain route patterns instead of sensitive URL paths', () => {
+  const { EventEmitter } = require('node:events');
+  const originalLog = console.log;
+  const lines = [];
+  console.log = (...args) => lines.push(args.join(' '));
+  try {
+    for (const route of [{ path: '/users/:id' }, undefined]) {
+      const req = { method: 'GET', path: '/users/synthetic-secret', route };
+      const res = new EventEmitter();
+      res.statusCode = 200;
+      requestLogger(req, res, () => {});
+      res.emit('finish');
+    }
+    assert.match(lines[0], /\/users\/:id/);
+    assert.match(lines[1], /\[unmatched\]/);
+    assert.equal(lines.join('\n').includes('synthetic-secret'), false);
+  } finally {
+    console.log = originalLog;
+  }
+});
 
 test('validation preserves client errors and forwards unexpected exceptions', () => {
   const res = response();
@@ -151,4 +172,63 @@ test('production requires a strong JWT secret and sets a secure session cookie',
     AuthController.login({ body: {} }, res).catch(() => { process.exitCode = 1; });
   `], { cwd: process.cwd(), env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'test-only-secret-with-at-least-32-characters' } });
   assert.equal(cookie.status, 0);
+});
+
+test('production secret validation rejects placeholders without exposing values', () => {
+  const { validateProductionDatabaseUrl, validateProductionJwtSecret } = require('../dist/config/production-secrets');
+  for (const value of ['', 'short', 'change_me_change_me_change_me_change_me']) {
+    assert.throws(() => validateProductionJwtSecret(value), (error) =>
+      error.message.includes('JWT_SECRET') && !error.message.includes(value || '\0')
+    );
+  }
+  for (const value of [
+    'not-a-database-url',
+    'postgresql://synthetic:replace-me@example.test/synthetic',
+    'postgresql://synthetic@example.test/synthetic',
+    'https://synthetic:random-value@example.test/synthetic',
+  ]) {
+    assert.throws(() => validateProductionDatabaseUrl(value), (error) =>
+      error.message.includes('DATABASE_URL') && !error.message.includes(value)
+    );
+  }
+  assert.doesNotThrow(() => validateProductionJwtSecret('a-long-synthetic-signing-key-for-testing'));
+  assert.doesNotThrow(() => validateProductionDatabaseUrl('postgresql://synthetic:synthetic-value@example.test/synthetic'));
+});
+
+test('invalid production origins fail without logging their values', () => {
+  for (const origin of ['synthetic-secret-invalid-origin', 'http://example.test', 'https://example.test/path']) {
+    const result = spawnSync(process.execPath, ['-e',
+      "require('./dist/register-paths'); require('./dist/app');"
+    ], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        CLIENT_URL: origin,
+        JWT_SECRET: 'test-only-secret-with-at-least-32-characters',
+      },
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /CLIENT_URL must be an exact HTTPS origin/);
+    assert.equal((result.stdout + result.stderr).includes(origin), false);
+  }
+});
+
+test('a valid production HTTPS origin is accepted', () => {
+  const result = spawnSync(process.execPath, ['-e',
+    "require('./dist/register-paths'); require('./dist/app');"
+  ], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      CLIENT_URL: 'https://example.test',
+      JWT_SECRET: 'test-only-secret-with-at-least-32-characters',
+    },
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  assert.equal(result.status, 0, result.stderr);
 });

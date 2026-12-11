@@ -1,7 +1,7 @@
 import prisma from '@/config/database';
 import { Prisma } from '@prisma/client';
 import { MarketplaceProductDTO, CreateMarketplaceProductPayload } from '@/types';
-import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+import { calculatePagination, formatPaginatedResponse, PaginatedResult } from '@/utils/auth';
 import {
   cleanupImageAssets,
   detachResourceImageAssets,
@@ -31,7 +31,7 @@ export class MarketplaceService {
       search?: string;
       sort?: string;
     }
-  ) {
+  ): Promise<PaginatedResult<MarketplaceProductDTO>> {
     const { skip, take } = calculatePagination(page, limit);
 
     const where: Prisma.MarketplaceProductWhereInput = {
@@ -241,7 +241,11 @@ export class MarketplaceService {
   /**
    * Get user's products
    */
-  static async getUserProducts(userId: string, page: number = 1, limit: number = 10) {
+  static async getUserProducts(
+    userId: string,
+    page: number = 1,
+    limit: number = 10
+  ): Promise<PaginatedResult<MarketplaceProductDTO>> {
     const { skip, take } = calculatePagination(page, limit);
 
     const [products, total] = await Promise.all([
@@ -301,7 +305,11 @@ export class MarketplaceService {
   /**
    * Get saved products
    */
-  static async getSavedProducts(userId: string, page: number = 1, limit: number = 10) {
+  static async getSavedProducts(
+    userId: string,
+    page: number = 1,
+    limit: number = 10
+  ): Promise<PaginatedResult<MarketplaceProductDTO>> {
     const { skip, take } = calculatePagination(page, limit);
 
     const [saved, total] = await Promise.all([

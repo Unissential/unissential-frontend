@@ -30,7 +30,8 @@ function respondError(res: Response, error: unknown, action: string): void {
 
 export class MessagingController {
   static async listConversations(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = conversationListQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
@@ -58,7 +59,8 @@ export class MessagingController {
   }
 
   static async createConversation(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = createConversationSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
@@ -76,16 +78,20 @@ export class MessagingController {
       res.setHeader('Cache-Control', 'no-store');
       const result = await MessagingService.createConversation(req.userId, parsed.data);
       if (result.created) broadcastConversationCreated(result.conversation);
-      return res.status(result.created ? 201 : 200).json({ success: true, data: result.conversation });
+      return res
+        .status(result.created ? 201 : 200)
+        .json({ success: true, data: result.conversation });
     } catch (error) {
       return respondError(res, error, 'create conversation');
     }
   }
 
   static async getConversation(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = conversationIdParamsSchema.safeParse(req.params);
-    if (!parsed.success) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
+    if (!parsed.success)
+      return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
 
     try {
       res.setHeader('Cache-Control', 'no-store');
@@ -97,9 +103,11 @@ export class MessagingController {
   }
 
   static async getMessages(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const params = conversationIdParamsSchema.safeParse(req.params);
-    if (!params.success) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
+    if (!params.success)
+      return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
     const query = conversationMessagesQuerySchema.safeParse(req.query);
     if (!query.success) {
       return res.status(400).json({
@@ -127,9 +135,11 @@ export class MessagingController {
   }
 
   static async sendMessage(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const params = conversationIdParamsSchema.safeParse(req.params);
-    if (!params.success) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
+    if (!params.success)
+      return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
     const body = sendMessageSchema.safeParse(req.body);
     if (!body.success) {
       return res.status(400).json({
@@ -153,9 +163,11 @@ export class MessagingController {
       );
       if (result.created) {
         await broadcastNewMessage(params.data.id, result.message);
-        await Promise.all(result.notificationDeliveries.map((delivery) =>
-          broadcastNewNotification(delivery.userId, delivery.notification)
-        ));
+        await Promise.all(
+          result.notificationDeliveries.map((delivery) =>
+            broadcastNewNotification(delivery.userId, delivery.notification)
+          )
+        );
       }
       return res.status(result.created ? 201 : 200).json({ success: true, data: result.message });
     } catch (error) {
@@ -164,9 +176,11 @@ export class MessagingController {
   }
 
   static async markRead(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = conversationIdParamsSchema.safeParse(req.params);
-    if (!parsed.success) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
+    if (!parsed.success)
+      return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
 
     try {
       res.setHeader('Cache-Control', 'no-store');
@@ -179,7 +193,8 @@ export class MessagingController {
   }
 
   static async getUnreadCount(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     try {
       res.setHeader('Cache-Control', 'no-store');
       const unreadCount = await MessagingService.getUnreadCount(req.userId);

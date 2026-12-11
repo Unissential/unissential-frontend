@@ -62,12 +62,18 @@ export default function MarketplacePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [savedProducts, setSavedProducts] = useState<Set<string>>(new Set());
-  const [savedStatusLoading, setSavedStatusLoading] = useState(true);
+  const [savedStatus, setSavedStatus] = useState<{
+    userId: string;
+    products: MarketplaceProduct[];
+    saved: Set<string>;
+  } | null>(null);
   const [savingProducts, setSavingProducts] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<PageFilters>({
     sort: 'newest',
   });
+  const savedStatusCurrent = savedStatus?.userId === user?.id && savedStatus?.products === products;
+  const savedProducts = savedStatusCurrent ? savedStatus.saved : new Set<string>();
+  const savedStatusLoading = !savedStatusCurrent;
 
   useEffect(() => {
     let active = true;
@@ -110,13 +116,7 @@ export default function MarketplacePage() {
 
   useEffect(() => {
     let active = true;
-    setSavedStatusLoading(true);
-    if (!user || products.length === 0) {
-      setSavedProducts(new Set());
-      return () => {
-        active = false;
-      };
-    }
+    if (!user || products.length === 0) return;
 
     Promise.all(
       products.map(async (product) => ({
@@ -126,8 +126,11 @@ export default function MarketplacePage() {
     )
       .then((results) => {
         if (active) {
-          setSavedProducts(new Set(results.filter((item) => item.saved).map((item) => item.id)));
-          setSavedStatusLoading(false);
+          setSavedStatus({
+            userId: user.id,
+            products,
+            saved: new Set(results.filter((item) => item.saved).map((item) => item.id)),
+          });
         }
       })
       .catch((error: unknown) => {
@@ -155,15 +158,21 @@ export default function MarketplacePage() {
     try {
       if (isSaved) {
         await marketplaceService.unsaveProduct(productId);
-        setSavedProducts((prev) => {
-          const newSet = new Set(prev);
-          newSet.delete(productId);
-          return newSet;
+        setSavedStatus((previous) => {
+          if (!previous || previous.userId !== user.id || previous.products !== products)
+            return previous;
+          const saved = new Set(previous.saved);
+          saved.delete(productId);
+          return { ...previous, saved };
         });
         addToast('Product unsaved', 'success');
       } else {
         await marketplaceService.saveProduct(productId);
-        setSavedProducts((prev) => new Set(prev).add(productId));
+        setSavedStatus((previous) =>
+          previous && previous.userId === user.id && previous.products === products
+            ? { ...previous, saved: new Set(previous.saved).add(productId) }
+            : previous
+        );
         addToast('Product saved', 'success');
       }
     } catch (error) {

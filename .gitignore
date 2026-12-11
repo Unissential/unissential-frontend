@@ -22,6 +22,8 @@ pnpm-lock.yaml
 *.pem
 .env*
 !.env.example
+docker-compose.local.env
+*.secrets.env
 .env
 .env.local
 .env.development.local

@@ -5,19 +5,30 @@ import routes from '@/routes';
 import { errorMiddleware, requestLogger } from '@/middleware';
 
 const app = express();
-const clientUrl = process.env.CLIENT_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
-if (!clientUrl || new URL(clientUrl).origin !== clientUrl ||
-    (process.env.NODE_ENV === 'production' && new URL(clientUrl).protocol !== 'https:')) {
+const clientUrl =
+  process.env.CLIENT_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
+let parsedClientUrl: URL;
+try {
+  parsedClientUrl = new URL(clientUrl);
+} catch {
+  throw new Error('CLIENT_URL must be an exact HTTPS origin in production');
+}
+if (
+  parsedClientUrl.origin !== clientUrl ||
+  (process.env.NODE_ENV === 'production' && parsedClientUrl.protocol !== 'https:')
+) {
   throw new Error('CLIENT_URL must be an exact HTTPS origin in production');
 }
 app.use(helmet());
 
 // ==================== MIDDLEWARE ====================
 // CORS
-app.use(cors({
-  origin: clientUrl,
-  credentials: true,
-}));
+app.use(
+  cors({
+    origin: clientUrl,
+    credentials: true,
+  })
+);
 app.use((req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== clientUrl) {
     return res.status(403).json({ success: false, error: 'Invalid request origin' });

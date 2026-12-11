@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { PremiumButton } from '@/components/ui';
@@ -20,6 +20,7 @@ const navItems = [
 
 export const Navbar = () => {
   const router = useRouter();
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const { isAuthenticated, logout } = useAuth();
   const { addToast } = useToast();
@@ -50,6 +51,8 @@ export const Navbar = () => {
     hidden: { opacity: 0, y: -10 },
     visible: { opacity: 1, y: 0 },
   };
+
+  if (pathname === '/dashboard' || pathname?.startsWith('/dashboard/')) return null;
 
   return (
     <>
@@ -100,6 +103,10 @@ export const Navbar = () => {
 
             {/* Mobile Menu Button */}
             <motion.button
+              type="button"
+              aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isOpen}
+              aria-controls="mobile-navigation"
               className="md:hidden p-2 hover:bg-neutral-100 rounded-lg transition-smooth"
               onClick={() => setIsOpen(!isOpen)}
               whileHover={{ scale: 1.1 }}
@@ -115,6 +122,7 @@ export const Navbar = () => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            id="mobile-navigation"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}

@@ -91,7 +91,7 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
  * Request validation middleware wrapper
  * Validates request body against Zod schema
  */
-export function validateRequest(schema: ZodType) {
+export function validateRequest(schema: ZodType): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     try {
       const validated = schema.parse(req.body);
@@ -99,7 +99,7 @@ export function validateRequest(schema: ZodType) {
       next();
     } catch (error) {
       if (!(error instanceof ZodError)) return next(error);
-      const errors = error.errors.map((e) => ({
+      const errors = error.issues.map((e) => ({
         field: e.path.join('.'),
         message: e.message,
       }));
@@ -135,7 +135,9 @@ export function validateParams(schema: ZodType): RequestHandler {
  * Async error handler wrapper
  * Wraps async route handlers to catch and forward errors to error middleware
  */
-export function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => unknown) {
+export function asyncHandler(
+  fn: (req: Request, res: Response, next: NextFunction) => unknown
+): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };
@@ -145,7 +147,12 @@ export function asyncHandler(fn: (req: Request, res: Response, next: NextFunctio
  * Error handling middleware
  * Centralized error handling for all routes
  */
-export function errorMiddleware(err: Error, req: Request, res: Response, _next: NextFunction) {
+export function errorMiddleware(
+  err: Error,
+  req: Request,
+  res: Response,
+  _next: NextFunction
+): Response {
   const type = (err as Error & { type?: string }).type;
   if (type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, error: 'Invalid request body' });
@@ -161,16 +168,16 @@ export function errorMiddleware(err: Error, req: Request, res: Response, _next: 
  * Request logging middleware
  * Logs incoming requests for debugging and monitoring
  */
-export function requestLogger(req: Request, res: Response, next: NextFunction) {
+export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const start = Date.now();
   const method = req.method;
-  const path = req.path;
 
   // Log response when it finishes
   res.on('finish', () => {
     const duration = Date.now() - start;
     const status = res.statusCode;
-    console.log(`[${new Date().toISOString()}] ${method} ${path} - ${status} (${duration}ms)`);
+    const route = typeof req.route?.path === 'string' ? req.route.path : '[unmatched]';
+    console.log(`[${new Date().toISOString()}] ${method} ${route} - ${status} (${duration}ms)`);
   });
 
   next();

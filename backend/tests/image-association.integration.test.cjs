@@ -9,13 +9,15 @@ const sharp = require('sharp');
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required');
 const database = new URL(databaseUrl);
+const databaseName = database.pathname.slice(1);
 if (
   database.protocol !== 'postgresql:' ||
   database.hostname !== '127.0.0.1' ||
-  database.port !== '55436' ||
-  !/^unissential_test_day022_[a-f0-9]{12}_migration$/.test(database.pathname.slice(1))
+  !/^\d{1,5}$/.test(database.port) ||
+  database.port === '55433' ||
+  !/^unissential_test_day\d{3}_[a-f0-9]{12}_migration$/.test(databaseName)
 ) {
-  throw new Error('Image integration tests require the isolated recovered database on port 55436');
+  throw new Error('Image integration tests require a dedicated loopback test database');
 }
 
 const storageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'unissential-image-db-test-'));
@@ -270,6 +272,9 @@ test('database-backed image upload, ownership, associations, replacement, privac
     const deletingUser = await createUser('delete');
     const deleteAvatar = await upload('avatar', deletingUser.cookie);
     const stagedForDelete = await upload('listing', deletingUser.cookie);
+    const emptyConversation = await prisma.conversation.create({
+      data: { participants: { create: [{ userId: deletingUser.user.id }] } },
+    });
     const profileSet = await request('/auth/profile', deletingUser.cookie, 'PUT', {
       profilePicture: deleteAvatar.reference,
     });
@@ -283,6 +288,7 @@ test('database-backed image upload, ownership, associations, replacement, privac
     assert.equal(await prisma.user.count({ where: { id: deletingUser.user.id } }), 0);
     assert.equal(await prisma.imageAsset.count({ where: { ownerId: deletingUser.user.id } }), 0);
     assert.equal(await prisma.authSession.count({ where: { userId: deletingUser.user.id } }), 0);
+    assert.equal(await prisma.conversation.count({ where: { id: emptyConversation.id } }), 0);
     for (const objectPath of deleteObjectPaths) {
       await assert.rejects(fs.promises.access(objectPath), { code: 'ENOENT' });
     }

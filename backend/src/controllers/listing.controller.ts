@@ -15,7 +15,7 @@ export class ListingController {
    * Query params: page, limit, search, location, university, minPrice, maxPrice, bedrooms, bathrooms,
    *               petFriendly, furnished, leaseDuration, isAvailable, sort
    */
-  static async getAll(req: AuthRequest, res: Response) {
+  static async getAll(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       const parsed = listingSearchQuerySchema.safeParse(req.query);
       if (!parsed.success) {
@@ -46,7 +46,7 @@ export class ListingController {
   /**
    * GET /api/listings/:id
    */
-  static async getById(req: AuthRequest, res: Response) {
+  static async getById(req: AuthRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const listing = await ListingService.getListingById(id);
@@ -63,7 +63,7 @@ export class ListingController {
   /**
    * POST /api/listings
    */
-  static async create(req: AuthRequest, res: Response) {
+  static async create(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -88,7 +88,7 @@ export class ListingController {
   /**
    * PUT /api/listings/:id
    */
-  static async update(req: AuthRequest, res: Response) {
+  static async update(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -114,7 +114,7 @@ export class ListingController {
   /**
    * DELETE /api/listings/:id
    */
-  static async delete(req: AuthRequest, res: Response) {
+  static async delete(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -138,7 +138,7 @@ export class ListingController {
   /**
    * GET /api/listings/user/:userId
    */
-  static async getUserListings(req: AuthRequest, res: Response) {
+  static async getUserListings(req: AuthRequest, res: Response): Promise<void> {
     try {
       const { userId } = req.params;
       const pagination = getPagination(req, res, 10);
@@ -160,7 +160,7 @@ export class ListingController {
   /**
    * GET /api/listings/me
    */
-  static async getMyListings(req: AuthRequest, res: Response) {
+  static async getMyListings(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({ success: false, error: 'Unauthorized' });
@@ -188,7 +188,7 @@ export class ListingController {
    * PATCH /api/listings/:id/availability
    * Toggle listing availability
    */
-  static async toggleAvailability(req: AuthRequest, res: Response) {
+  static async toggleAvailability(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({

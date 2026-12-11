@@ -4,7 +4,7 @@ import { MarketplaceService } from '@/services/marketplace.service';
 import { CreateMarketplaceProductPayload } from '@/validations';
 import { Prisma } from '@prisma/client';
 
-function respondToMarketplaceError(res: Response, error: unknown, operation: string) {
+function respondToMarketplaceError(res: Response, error: unknown, operation: string): Response {
   if (error instanceof Error && error.constructor === Error) {
     if (error.message === 'Product not found') {
       return res.status(404).json({ success: false, error: 'Product not found' });
@@ -119,7 +119,7 @@ export class MarketplaceController {
   /**
    * GET /api/marketplace
    */
-  static async getAll(req: AuthRequest, res: Response) {
+  static async getAll(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       const pagination = getPagination(req, res);
       if (!pagination) return;
@@ -142,7 +142,7 @@ export class MarketplaceController {
   /**
    * GET /api/marketplace/:id
    */
-  static async getById(req: AuthRequest, res: Response) {
+  static async getById(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       const { id } = req.params;
       const product = await MarketplaceService.getProductById(id);
@@ -159,7 +159,7 @@ export class MarketplaceController {
   /**
    * POST /api/marketplace
    */
-  static async create(req: AuthRequest, res: Response) {
+  static async create(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -184,7 +184,7 @@ export class MarketplaceController {
   /**
    * PUT /api/marketplace/:id
    */
-  static async update(req: AuthRequest, res: Response) {
+  static async update(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -210,7 +210,7 @@ export class MarketplaceController {
   /**
    * PATCH /api/marketplace/:id/sold
    */
-  static async markSold(req: AuthRequest, res: Response) {
+  static async markSold(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -235,7 +235,7 @@ export class MarketplaceController {
   /**
    * DELETE /api/marketplace/:id
    */
-  static async delete(req: AuthRequest, res: Response) {
+  static async delete(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -259,7 +259,7 @@ export class MarketplaceController {
   /**
    * GET /api/marketplace/user/:userId
    */
-  static async getUserProducts(req: AuthRequest, res: Response) {
+  static async getUserProducts(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       const { userId } = req.params;
       const pagination = getPagination(req, res);
@@ -322,7 +322,7 @@ export class MarketplaceController {
   /**
    * POST /api/marketplace/:id/save
    */
-  static async saveProduct(req: AuthRequest, res: Response) {
+  static async saveProduct(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -346,7 +346,7 @@ export class MarketplaceController {
   /**
    * DELETE /api/marketplace/:id/save
    */
-  static async unsaveProduct(req: AuthRequest, res: Response) {
+  static async unsaveProduct(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -370,7 +370,7 @@ export class MarketplaceController {
   /**
    * GET /api/marketplace/saved
    */
-  static async getSavedProducts(req: AuthRequest, res: Response) {
+  static async getSavedProducts(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -398,7 +398,7 @@ export class MarketplaceController {
   /**
    * GET /api/marketplace/:id/saved
    */
-  static async isProductSaved(req: AuthRequest, res: Response) {
+  static async isProductSaved(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({

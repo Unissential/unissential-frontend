@@ -99,7 +99,7 @@ const listingFieldsSchema = z.object({
 function hasValidListingDateRange(value: {
   availableFrom?: string | null;
   availableTo?: string | null;
-}) {
+}): boolean {
   return (
     typeof value.availableFrom !== 'string' ||
     typeof value.availableTo !== 'string' ||
@@ -114,6 +114,13 @@ export const createListingSchema = listingFieldsSchema.strict().refine(hasValidL
 
 export const updateListingSchema = listingFieldsSchema
   .partial()
+  .extend({
+    images: listingFieldsSchema.shape.images.removeDefault().optional(),
+    amenities: listingFieldsSchema.shape.amenities.removeDefault().optional(),
+    furnished: listingFieldsSchema.shape.furnished.removeDefault().optional(),
+    isAvailable: listingFieldsSchema.shape.isAvailable.removeDefault().optional(),
+    petFriendly: listingFieldsSchema.shape.petFriendly.removeDefault().optional(),
+  })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field must be provided')
   .refine(hasValidListingDateRange, {
@@ -175,7 +182,7 @@ export const createMarketplaceProductSchema = z.object({
   location: z.string().min(3, 'Location is required'),
   university: z.string().optional(),
   condition: z.enum(['like_new', 'excellent', 'good', 'fair'], {
-    errorMap: () => ({ message: 'Invalid condition. Must be: like_new, excellent, good, or fair' }),
+    error: 'Invalid condition. Must be: like_new, excellent, good, or fair',
   }),
   category: z.string().min(1, 'Category is required'),
   deliveryType: z.enum(['pickup', 'delivery', 'both']).optional(),
@@ -183,7 +190,9 @@ export const createMarketplaceProductSchema = z.object({
   isAvailable: z.boolean().optional().default(true),
 });
 
-export const updateMarketplaceProductSchema = createMarketplaceProductSchema.partial();
+export const updateMarketplaceProductSchema = createMarketplaceProductSchema.partial().extend({
+  isAvailable: createMarketplaceProductSchema.shape.isAvailable.removeDefault().optional(),
+});
 
 // Roommate Profile Validations
 export const createRoommateProfileSchema = z
@@ -202,6 +211,11 @@ export const createRoommateProfileSchema = z
 
 export const updateRoommateProfileSchema = createRoommateProfileSchema
   .partial()
+  .extend({
+    interests: createRoommateProfileSchema.shape.interests.removeDefault().optional(),
+    smoking: createRoommateProfileSchema.shape.smoking.removeDefault().optional(),
+    partying: createRoommateProfileSchema.shape.partying.removeDefault().optional(),
+  })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field must be provided');
 

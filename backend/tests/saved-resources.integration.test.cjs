@@ -7,7 +7,7 @@ if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required');
 const database = new URL(databaseUrl);
 const databaseName = database.pathname.slice(1);
 const approvedDatabase = databaseName === 'unissential_test' && database.port === '55433';
-const rehearsalDatabase = /^unissential_test_day022_[a-f0-9]{12}_migration$/.test(databaseName);
+const rehearsalDatabase = /^unissential_test_day\d{3}_[a-f0-9]{12}_migration$/.test(databaseName);
 if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
     !['localhost', '127.0.0.1', '[::1]'].includes(database.hostname) ||
     !(approvedDatabase || rehearsalDatabase)) {

@@ -43,25 +43,29 @@ function getTimeAgo(value: string | Date): string {
 }
 
 export default function NotificationsPage() {
-  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { notificationUnreadCount, refreshNotificationUnreadCount } = useMessaging();
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [typeFilter, setTypeFilter] = useState<NotificationDTO['type'] | 'all'>('all');
-  const [loading, setLoading] = useState(true);
+  const [refreshLoading, setRefreshLoading] = useState(false);
+  const [completedKey, setCompletedKey] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [actionId, setActionId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const requestKey = JSON.stringify([user?.id, filter, typeFilter, retry]);
+  const loading = isAuthenticated && (refreshLoading || completedKey !== requestKey);
+  const error = completedKey === requestKey ? loadError : null;
 
   const loadNotifications = useCallback(
     async (page: number, append: boolean) => {
       if (append) setLoadingMore(true);
       else {
-        setLoading(true);
+        setRefreshLoading(true);
         setError(null);
       }
       try {
@@ -78,7 +82,7 @@ export default function NotificationsPage() {
           loadError instanceof Error ? loadError.message : 'Failed to load notifications';
         setError(message);
       } finally {
-        setLoading(false);
+        setRefreshLoading(false);
         setLoadingMore(false);
       }
     },
@@ -86,12 +90,27 @@ export default function NotificationsPage() {
   );
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      if (!isAuthLoading) setLoading(false);
-      return;
-    }
-    void loadNotifications(1, false);
-  }, [isAuthenticated, isAuthLoading, loadNotifications, retry]);
+    if (!isAuthenticated) return;
+    let active = true;
+    notificationService
+      .list(1, 20, filter, typeFilter === 'all' ? undefined : typeFilter)
+      .then((result) => {
+        if (!active) return;
+        setNotifications(result.data);
+        setPagination(result.pagination);
+        setError(null);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setError(error instanceof Error ? error.message : 'Failed to load notifications');
+      })
+      .finally(() => {
+        if (active) setCompletedKey(requestKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, filter, typeFilter, requestKey]);
 
   useEffect(() => {
     if (!isAuthenticated) return;

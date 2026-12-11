@@ -1,14 +1,9 @@
 # Backend Dockerfile for Express.js with TypeScript
 # Production-grade multi-stage build
 
-FROM node:24-alpine AS deps
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production && \
-    npm cache clean --force
-
 FROM node:24-alpine AS builder
 WORKDIR /app
+RUN apk add --no-cache openssl
 COPY package*.json ./
 RUN npm ci
 COPY . .
@@ -16,12 +11,13 @@ COPY . .
 RUN npx prisma generate
 # Build TypeScript
 RUN npm run build
+RUN npm prune --omit=dev
 
 FROM node:24-alpine AS runner
 WORKDIR /app
 
 # Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init curl
+RUN apk add --no-cache dumb-init curl openssl
 
 # Create non-root user for security
 RUN addgroup --gid 1001 --system nodejs
@@ -32,7 +28,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=deps /app/package*.json ./
+COPY --from=builder /app/package*.json ./
 
 USER nodejs
 

@@ -27,7 +27,8 @@ function noStore(res: Response): void {
 
 export class NotificationController {
   static async list(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = notificationListQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
@@ -57,7 +58,8 @@ export class NotificationController {
   }
 
   static async unreadCount(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     try {
       noStore(res);
       return res.status(200).json({
@@ -70,7 +72,8 @@ export class NotificationController {
   }
 
   static async preferences(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     try {
       noStore(res);
       return res.status(200).json({
@@ -83,7 +86,8 @@ export class NotificationController {
   }
 
   static async updatePreferences(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = notificationPreferencesSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
@@ -107,9 +111,11 @@ export class NotificationController {
   }
 
   static async markRead(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = notificationIdParamsSchema.safeParse(req.params);
-    if (!parsed.success) return res.status(400).json({ success: false, error: 'Invalid notification ID' });
+    if (!parsed.success)
+      return res.status(400).json({ success: false, error: 'Invalid notification ID' });
     try {
       noStore(res);
       const notification = await NotificationService.markRead(req.userId, parsed.data.id);
@@ -121,7 +127,8 @@ export class NotificationController {
   }
 
   static async markAllRead(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     try {
       noStore(res);
       const updated = await NotificationService.markAllRead(req.userId);
@@ -133,9 +140,11 @@ export class NotificationController {
   }
 
   static async markUnread(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = notificationIdParamsSchema.safeParse(req.params);
-    if (!parsed.success) return res.status(400).json({ success: false, error: 'Invalid notification ID' });
+    if (!parsed.success)
+      return res.status(400).json({ success: false, error: 'Invalid notification ID' });
     try {
       noStore(res);
       const notification = await NotificationService.markUnread(req.userId, parsed.data.id);
@@ -147,9 +156,11 @@ export class NotificationController {
   }
 
   static async delete(req: AuthRequest, res: Response): Promise<Response | void> {
-    if (!req.userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (!req.userId)
+      return res.status(401).json({ success: false, error: 'Authentication required' });
     const parsed = notificationIdParamsSchema.safeParse(req.params);
-    if (!parsed.success) return res.status(400).json({ success: false, error: 'Invalid notification ID' });
+    if (!parsed.success)
+      return res.status(400).json({ success: false, error: 'Invalid notification ID' });
     try {
       noStore(res);
       await NotificationService.delete(req.userId, parsed.data.id);

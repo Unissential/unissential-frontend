@@ -33,13 +33,17 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<MarketplaceProduct | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<MarketplaceProduct[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isFavorite, setIsFavorite] = useState(false);
-  const [savedStatusLoading, setSavedStatusLoading] = useState(true);
+  const [favoriteStatus, setFavoriteStatus] = useState<{ key: string; saved: boolean } | null>(
+    null
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
   const [showShareModal, setShowShareModal] = useState(false);
   const [isStartingConversation, setIsStartingConversation] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const favoriteKey = JSON.stringify([user?.id, productId]);
+  const isFavorite = favoriteStatus?.key === favoriteKey && favoriteStatus.saved;
+  const savedStatusLoading = favoriteStatus?.key !== favoriteKey;
 
   useEffect(() => {
     let active = true;
@@ -83,15 +87,12 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     let active = true;
-    setIsFavorite(false);
-    setSavedStatusLoading(true);
     if (user) {
       marketplaceService
         .isProductSaved(productId)
         .then((saved) => {
           if (active) {
-            setIsFavorite(saved);
-            setSavedStatusLoading(false);
+            setFavoriteStatus({ key: favoriteKey, saved });
           }
         })
         .catch((error: unknown) => {
@@ -105,7 +106,7 @@ export default function ProductDetailPage() {
     return () => {
       active = false;
     };
-  }, [user, productId, addToast]);
+  }, [user, productId, addToast, favoriteKey]);
 
   const handleFavorite = async () => {
     if (!user) {
@@ -116,7 +117,9 @@ export default function ProductDetailPage() {
     try {
       if (isFavorite) await marketplaceService.unsaveProduct(productId);
       else await marketplaceService.saveProduct(productId);
-      setIsFavorite(!isFavorite);
+      setFavoriteStatus((previous) =>
+        previous?.key === favoriteKey ? { key: favoriteKey, saved: !isFavorite } : previous
+      );
     } catch (error) {
       addToast(error instanceof Error ? error.message : 'Failed to save product', 'error');
     } finally {

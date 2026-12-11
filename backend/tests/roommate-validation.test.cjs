@@ -1,8 +1,12 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
+  createListingSchema,
+  createMarketplaceProductSchema,
   createRoommateProfileSchema,
   roommateSearchQuerySchema,
+  updateListingSchema,
+  updateMarketplaceProductSchema,
   updateRoommateProfileSchema,
 } = require('../dist/validations');
 
@@ -37,4 +41,30 @@ test('roommate create and update reject mass assignment and empty updates', () =
   assert.equal(updateRoommateProfileSchema.safeParse({ budget: 900, university: 'changed' }).success, false);
   assert.equal(createRoommateProfileSchema.safeParse({ ...payload, age: 17 }).success, false);
   assert.equal(createRoommateProfileSchema.safeParse({ ...payload, interests: ['  '] }).success, false);
+});
+
+test('partial updates do not apply create-only defaults', () => {
+  assert.deepEqual(updateListingSchema.parse({ title: 'Updated listing' }), { title: 'Updated listing' });
+  assert.deepEqual(updateMarketplaceProductSchema.parse({ title: 'Updated product' }), { title: 'Updated product' });
+  assert.deepEqual(updateRoommateProfileSchema.parse({ budget: 900 }), { budget: 900 });
+  assert.equal(updateListingSchema.safeParse({}).success, false);
+  assert.equal(updateRoommateProfileSchema.safeParse({}).success, false);
+});
+
+test('create defaults remain available after the validation upgrade', () => {
+  const listing = createListingSchema.parse({
+    title: 'Valid listing', description: 'Valid description', price: 500,
+    location: 'Test city', bedrooms: 1, bathrooms: 1,
+  });
+  assert.deepEqual([listing.images, listing.amenities, listing.furnished, listing.isAvailable, listing.petFriendly],
+    [[], [], false, true, false]);
+  const product = createMarketplaceProductSchema.parse({
+    title: 'Valid product', description: 'Valid description', price: 5, location: 'Test city',
+    category: 'textbooks', condition: 'good', images: ['https://example.test/image.png'],
+  });
+  assert.equal(product.isAvailable, true);
+  const roommate = createRoommateProfileSchema.parse({
+    age: 22, budget: 900, sleepSchedule: 'flexible', cleanliness: 'flexible',
+  });
+  assert.deepEqual([roommate.interests, roommate.smoking, roommate.partying], [[], false, false]);
 });

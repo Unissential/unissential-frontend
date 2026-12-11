@@ -43,7 +43,7 @@ function formatUser(user: User): UserDTO {
 }
 
 export class AuthService {
-  static async signup(payload: SignupPayload) {
+  static async signup(payload: SignupPayload): Promise<{ message: string }> {
     await assertEmailTransport();
     const token = generateVerificationToken();
     const now = new Date();
@@ -74,7 +74,9 @@ export class AuthService {
     return { message: GENERIC_SIGNUP_MESSAGE };
   }
 
-  static async login(payload: LoginPayload) {
+  static async login(
+    payload: LoginPayload
+  ): Promise<{ token: string; user: UserDTO; expiresAt: Date }> {
     const user = await prisma.user.findFirst({
       where: { email: { equals: payload.email, mode: 'insensitive' } },
     });
@@ -121,7 +123,7 @@ export class AuthService {
     });
   }
 
-  static async resendVerificationEmail(email: string) {
+  static async resendVerificationEmail(email: string): Promise<{ message: string }> {
     await assertEmailTransport();
     const token = generateVerificationToken();
     const now = new Date();
@@ -156,11 +158,21 @@ export class AuthService {
 
   static async deleteAccount(userId: string): Promise<string[]> {
     const deleted = await prisma.$transaction(async (tx) => {
-      const [assets, sessions] = await Promise.all([
+      const [assets, sessions, conversations] = await Promise.all([
         tx.imageAsset.findMany({ where: { ownerId: userId } }),
         tx.authSession.findMany({ where: { userId }, select: { id: true } }),
+        tx.conversationParticipant.findMany({
+          where: { userId },
+          select: { conversationId: true },
+        }),
       ]);
       await tx.user.delete({ where: { id: userId } });
+      await tx.conversation.deleteMany({
+        where: {
+          id: { in: conversations.map(({ conversationId }) => conversationId) },
+          participants: { none: {} },
+        },
+      });
       return { assets, sessionHashes: sessions.map((session) => session.id) };
     });
 
@@ -171,7 +183,7 @@ export class AuthService {
   static async updateProfile(
     userId: string,
     data: { name?: string; bio?: string; profilePicture?: string | null }
-  ) {
+  ): Promise<UserDTO> {
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.user.update({ where: { id: userId }, data });
       const removed =

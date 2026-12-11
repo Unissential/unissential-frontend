@@ -33,7 +33,10 @@ function getClientUrl(): string {
   } catch {
     throw new Error('Email link origin is invalid');
   }
-  if (url.origin !== configuredUrl || (process.env.NODE_ENV === 'production' && url.protocol !== 'https:')) {
+  if (
+    url.origin !== configuredUrl ||
+    (process.env.NODE_ENV === 'production' && url.protocol !== 'https:')
+  ) {
     throw new Error('Email link origin is invalid');
   }
   return configuredUrl;
@@ -114,13 +117,16 @@ export async function sendVerificationEmail(email: string, token: string): Promi
     '',
     'This link expires in 24 hours. If you did not create an account, you can ignore this message.',
   ].join('\n');
-  const htmlLink = link.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    '\'': '&#39;',
-  })[character]!);
+  const htmlLink = link.replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+      })[character] ?? '&#39;'
+  );
   const html = [
     '<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Arial,sans-serif;color:#1f2937">',
     '<main style="max-width:560px;margin:32px auto;padding:32px;background:#fff;border:1px solid #e5e7eb;border-radius:12px">',

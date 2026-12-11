@@ -4,11 +4,13 @@ import { AuthRequest } from '@/middleware';
 import { DashboardService } from '@/services/dashboard.service';
 import { respondToServiceError } from '@/utils/safe-errors';
 
-const savedResourcesQuerySchema = z.object({
-  type: z.enum(['all', 'lease', 'roommate', 'product']).default('all'),
-  page: z.coerce.number().int().min(1).max(1000000).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
-}).strict();
+const savedResourcesQuerySchema = z
+  .object({
+    type: z.enum(['all', 'lease', 'roommate', 'product']).default('all'),
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(10),
+  })
+  .strict();
 
 export class DashboardController {
   static async getSummary(req: AuthRequest, res: Response): Promise<Response | void> {

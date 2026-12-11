@@ -13,7 +13,7 @@ export class RoommateController {
   /**
    * GET /api/roommates
    */
-  static async getAll(req: AuthRequest, res: Response) {
+  static async getAll(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       const parsed = roommateSearchQuerySchema.safeParse(req.query);
       if (!parsed.success) {
@@ -43,7 +43,7 @@ export class RoommateController {
   /**
    * GET /api/roommates/:id
    */
-  static async getById(req: AuthRequest, res: Response) {
+  static async getById(req: AuthRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
       const profile = await RoommateService.getProfileById(id);
@@ -60,7 +60,7 @@ export class RoommateController {
   /**
    * GET /api/roommates/user/:userId
    */
-  static async getUserProfile(req: AuthRequest, res: Response) {
+  static async getUserProfile(req: AuthRequest, res: Response): Promise<void> {
     try {
       const { userId } = req.params;
       const profile = await RoommateService.getUserProfile(userId);
@@ -93,7 +93,7 @@ export class RoommateController {
   /**
    * POST /api/roommates
    */
-  static async create(req: AuthRequest, res: Response) {
+  static async create(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -118,7 +118,7 @@ export class RoommateController {
   /**
    * PUT /api/roommates
    */
-  static async update(req: AuthRequest, res: Response) {
+  static async update(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -143,7 +143,7 @@ export class RoommateController {
   /**
    * DELETE /api/roommates
    */
-  static async delete(req: AuthRequest, res: Response) {
+  static async delete(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({
@@ -166,7 +166,7 @@ export class RoommateController {
   /**
    * GET /api/roommates/compatible
    */
-  static async findCompatible(req: AuthRequest, res: Response) {
+  static async findCompatible(req: AuthRequest, res: Response): Promise<Response | undefined> {
     try {
       if (!req.userId) {
         return res.status(401).json({

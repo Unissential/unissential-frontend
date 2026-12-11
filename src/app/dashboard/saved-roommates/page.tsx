@@ -27,19 +27,21 @@ function SavedRoommatesContent() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const requestKey = `${page}:${revision}`;
+  const loading = loadedKey !== requestKey;
+  const error = loading ? null : loadError;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     savedRoommateService
       .list(page, 12)
       .then((result) => {
         if (!active) return;
+        setError(null);
         const maxPages = Math.max(1, result.pagination.pages);
         if (page > maxPages) {
           setPage(maxPages);
@@ -53,12 +55,12 @@ function SavedRoommatesContent() {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load saved roommates');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedKey(requestKey);
       });
     return () => {
       active = false;
     };
-  }, [page, revision]);
+  }, [page, requestKey]);
 
   const handleRemove = async (id: string) => {
     setRemoving(id);

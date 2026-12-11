@@ -3,13 +3,14 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { JWTPayload } from '@/types';
 import { logSafeError } from '@/utils/safe-errors';
+import { validateProductionJwtSecret } from '@/config/production-secrets';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRE = process.env.JWT_EXPIRE || '7d';
 const BCRYPT_ROUNDS = 10;
 
-if (process.env.NODE_ENV === 'production' && (!JWT_SECRET || JWT_SECRET.length < 32)) {
-  throw new Error('JWT_SECRET must be configured with at least 32 characters in production');
+if (process.env.NODE_ENV === 'production') {
+  validateProductionJwtSecret(JWT_SECRET);
 }
 
 /**
@@ -168,7 +169,7 @@ export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2
 /**
  * Pagination helper
  */
-export function calculatePagination(page: number, limit: number) {
+export function calculatePagination(page: number, limit: number): { skip: number; take: number } {
   const skip = (page - 1) * limit;
   return { skip, take: limit };
 }
@@ -176,7 +177,17 @@ export function calculatePagination(page: number, limit: number) {
 /**
  * Format response with pagination
  */
-export function formatPaginatedResponse<T>(data: T[], page: number, limit: number, total: number) {
+export interface PaginatedResult<T> {
+  data: T[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+}
+
+export function formatPaginatedResponse<T>(
+  data: T[],
+  page: number,
+  limit: number,
+  total: number
+): PaginatedResult<T> {
   return {
     data,
     pagination: {
