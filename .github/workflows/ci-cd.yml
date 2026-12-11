@@ -17,6 +17,9 @@ jobs:
   quality:
     name: Code Quality & Build
     runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: https://api.example.test/api
+      NEXT_PUBLIC_APP_URL: https://app.example.test
 
     steps:
       - name: Checkout code
