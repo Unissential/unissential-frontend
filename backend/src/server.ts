@@ -6,6 +6,8 @@ import prisma from '@/config/database';
 import { attachMessagingRealtime, getMessagingRealtime } from '@/services/messaging.realtime';
 import { logSafeError } from '@/utils/safe-errors';
 import { validateImageStorageConfiguration } from '@/services/image-storage.service';
+import { assertEmailTransport } from '@/services/verification-email.service';
+import { validateProductionDatabaseUrl } from '@/config/production-secrets';
 
 const PORT = Number(process.env.PORT || 5000);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -20,9 +22,18 @@ const clientUrl =
 const server = createServer(app);
 attachMessagingRealtime(server, clientUrl);
 
-// Start server
-server.listen(PORT, HOST, () => {
-  console.log(`
+const startServer = async (): Promise<void> => {
+  if (NODE_ENV === 'production') {
+    if (!process.env.DATABASE_URL) {
+      throw new Error('DATABASE_URL must be configured in production');
+    }
+    validateProductionDatabaseUrl(process.env.DATABASE_URL);
+    await assertEmailTransport();
+    await prisma.$connect();
+  }
+
+  server.listen(PORT, HOST, () => {
+    console.log(`
 ╔════════════════════════════════════════╗
 ║     UNISSENTIAL BACKEND SERVER         ║
 ╚════════════════════════════════════════╝
@@ -36,13 +47,23 @@ server.listen(PORT, HOST, () => {
   
   Ready to accept requests! 🚀
   `);
+  });
+};
+
+void startServer().catch((error: unknown) => {
+  if (error instanceof Error && error.message === 'DATABASE_URL must be configured in production') {
+    console.error(error.message);
+  } else {
+    logSafeError('server startup', error);
+  }
+  process.exit(1);
 });
 
 // Graceful shutdown
-const shutdown = async () => {
+const shutdown = async (): Promise<void> => {
   console.log('\n🛑 Shutting down gracefully...');
 
-  const finishShutdown = async () => {
+  const finishShutdown = async (): Promise<void> => {
     await prisma.$disconnect();
     console.log('✅ Server shut down successfully');
     process.exit(0);

@@ -1,5 +1,5 @@
 # Dependencies
-node_modules/
+**/node_modules/
 npm-debug.log
 yarn-error.log
 .pnpm-debug.log
@@ -11,10 +11,17 @@ out/
 *.tsbuildinfo
 
 # Environment
-.env
-.env.local
-.env.*.local
-.env.production
+.env*
+*.env
+
+# Local data and uploaded assets
+*.dump
+*.backup
+*.bak
+*.sql.gz
+backups/
+database-backups/
+uploads/
 
 # Version control
 .git/

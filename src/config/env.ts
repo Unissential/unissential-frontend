@@ -26,7 +26,16 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
 });
 
-export const env = envSchema.parse(process.env);
+export const env = envSchema.parse({
+  NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME,
+  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+  NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  NEXT_PUBLIC_AWS_REGION: process.env.NEXT_PUBLIC_AWS_REGION,
+  NEXT_PUBLIC_AWS_S3_BUCKET: process.env.NEXT_PUBLIC_AWS_S3_BUCKET,
+  NEXT_PUBLIC_ENABLE_MARKETPLACE: process.env.NEXT_PUBLIC_ENABLE_MARKETPLACE,
+  NEXT_PUBLIC_ENABLE_CHAT: process.env.NEXT_PUBLIC_ENABLE_CHAT,
+  NEXT_PUBLIC_ENABLE_LEASING: process.env.NEXT_PUBLIC_ENABLE_LEASING,
+});
 
 // Re-export for easier usage
 export const config = {

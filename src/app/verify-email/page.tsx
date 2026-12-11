@@ -14,16 +14,14 @@ function VerifyEmailContent() {
   const { verifyEmail } = useAuth();
   const { addToast } = useToast();
 
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [message, setMessage] = useState('Verifying your email...');
+  const [verificationStatus, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [verificationMessage, setMessage] = useState('Verifying your email...');
   const [email, setEmail] = useState('');
+  const status = token ? verificationStatus : 'error';
+  const message = token ? verificationMessage : 'No verification token provided';
 
   useEffect(() => {
-    if (!token) {
-      setStatus('error');
-      setMessage('No verification token provided');
-      return;
-    }
+    if (!token) return;
 
     // Verify the token
     const doVerify = async () => {

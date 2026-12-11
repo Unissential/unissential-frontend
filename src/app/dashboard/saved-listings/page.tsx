@@ -24,20 +24,22 @@ function SavedListingsContent() {
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState({ listings: 0, products: 0, roommates: 0, total: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [revision, setRevision] = useState(0);
+  const requestKey = `${filter}:${page}:${retryCount}:${revision}`;
+  const loading = loadedKey !== requestKey;
+  const error = loading ? null : loadError;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     dashboardService
       .getSavedResources(filter, page, 12)
       .then((response) => {
         if (!active) return;
+        setError(null);
         setCounts(response.counts);
         setTotal(response.pagination.total);
         setPages(response.pagination.pages);
@@ -67,12 +69,12 @@ function SavedListingsContent() {
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedKey(requestKey);
       });
     return () => {
       active = false;
     };
-  }, [filter, page, retryCount, revision]);
+  }, [filter, page, requestKey]);
 
   const handleRemove = async (item: SavedListing) => {
     const key = `${item.type}:${item.id}`;

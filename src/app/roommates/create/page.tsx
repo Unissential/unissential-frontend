@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { motion } from 'framer-motion';
@@ -69,7 +69,7 @@ function CreateProfileContent() {
     register,
     handleSubmit,
     formState: { errors },
-    watch,
+    control,
     setValue,
     reset,
   } = useForm<ProfileFormData>({
@@ -79,8 +79,6 @@ function CreateProfileContent() {
 
   useEffect(() => {
     let active = true;
-    setIsProfileLoading(true);
-    setProfileLoadError(null);
     roommateService
       .getMyProfile()
       .then((profile) => {
@@ -113,7 +111,7 @@ function CreateProfileContent() {
     };
   }, [reset, profileLoadAttempt]);
 
-  const selectedInterests = watch('interests');
+  const selectedInterests = useWatch({ control, name: 'interests' });
 
   const toggleInterest = (interest: string) => {
     const updated = selectedInterests.includes(interest)
@@ -190,7 +188,11 @@ function CreateProfileContent() {
           </p>
           <button
             type="button"
-            onClick={() => setProfileLoadAttempt((attempt) => attempt + 1)}
+            onClick={() => {
+              setIsProfileLoading(true);
+              setProfileLoadError(null);
+              setProfileLoadAttempt((attempt) => attempt + 1);
+            }}
             className="mt-4 rounded-lg bg-indigo-600 px-5 py-2 font-semibold text-white"
           >
             Retry loading profile

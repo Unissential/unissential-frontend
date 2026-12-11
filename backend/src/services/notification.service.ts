@@ -59,7 +59,10 @@ export class NotificationService {
     limit: number,
     filter: 'all' | 'unread',
     type?: NotificationType
-  ): Promise<{ data: NotificationDTO[]; pagination: { page: number; limit: number; total: number; pages: number } }> {
+  ): Promise<{
+    data: NotificationDTO[];
+    pagination: { page: number; limit: number; total: number; pages: number };
+  }> {
     const where: Prisma.NotificationWhereInput = {
       userId,
       ...(filter === 'unread' ? { isRead: false } : {}),
@@ -142,7 +145,10 @@ export class NotificationService {
       select: notificationSelect,
     });
     if (!notification) throw new NotificationError(404, 'Notification not found');
-    return notificationDto({ ...notification, isRead: updated.count > 0 ? false : notification.isRead });
+    return notificationDto({
+      ...notification,
+      isRead: updated.count > 0 ? false : notification.isRead,
+    });
   }
 
   static async markAllRead(userId: string): Promise<number> {

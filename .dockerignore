@@ -1,8 +1,9 @@
 # Dependencies
-node_modules/
+**/node_modules/
 npm-debug.log
 yarn-error.log
 .pnpm-debug.log
+backend/
 
 # Build outputs
 .next/
@@ -11,9 +12,18 @@ build/
 out/
 
 # Environment
-.env
-.env.local
-.env.*.local
+.env*
+*.env
+docker-compose.env
+
+# Local data and uploaded assets
+*.dump
+*.backup
+*.bak
+*.sql.gz
+backups/
+database-backups/
+**/uploads/
 
 # Version control
 .git/

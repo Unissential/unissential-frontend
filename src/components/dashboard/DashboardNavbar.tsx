@@ -111,6 +111,7 @@ export function DashboardNavbar({ onMenuClick, sidebarOpen }: DashboardNavbarPro
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 onClick={() => setProfileOpen(!profileOpen)}
+                aria-expanded={profileOpen}
                 className="flex items-center gap-2 px-3 py-2 hover:bg-neutral-100 rounded-lg transition-colors"
               >
                 {profileImage ? (
@@ -143,10 +144,11 @@ export function DashboardNavbar({ onMenuClick, sidebarOpen }: DashboardNavbarPro
                   exit={{ opacity: 0, y: -10 }}
                   className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-neutral-200 overflow-hidden"
                 >
-                  <Link href="/dashboard/settings">
-                    <motion.button className="w-full px-4 py-3 text-left text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
-                      Settings
-                    </motion.button>
+                  <Link
+                    href="/dashboard/settings"
+                    className="block w-full px-4 py-3 text-left text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+                  >
+                    Settings
                   </Link>
                   <button
                     onClick={handleLogout}

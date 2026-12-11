@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { UserDTO } from '@/types/api';
 import { authService } from '@/services/api/auth.service';
+import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
   user: UserDTO | null;
@@ -27,9 +28,16 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<UserDTO | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const redirectToLogin = () => router.push('/login');
+    window.addEventListener('legacy-session-expired', redirectToLogin);
+    return () => window.removeEventListener('legacy-session-expired', redirectToLogin);
+  }, [router]);
 
   useEffect(() => {
     let active = true;

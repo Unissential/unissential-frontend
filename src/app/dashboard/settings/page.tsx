@@ -45,6 +45,7 @@ export default function SettingsPage() {
     bio: '',
     profilePicture: '',
   });
+  const [profileUser, setProfileUser] = useState<typeof user>(null);
 
   const [isSaving, setIsSaving] = useState(false);
   const [notificationPreferences, setNotificationPreferences] =
@@ -52,20 +53,18 @@ export default function SettingsPage() {
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(true);
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
-  useEffect(() => {
-    if (user)
-      setProfileData({
-        name: user.name,
-        email: user.email,
-        university: user.university,
-        bio: user.bio || '',
-        profilePicture: user.profilePicture || '',
-      });
-  }, [user]);
+  if (user && profileUser !== user) {
+    setProfileUser(user);
+    setProfileData({
+      name: user.name,
+      email: user.email,
+      university: user.university,
+      bio: user.bio || '',
+      profilePicture: user.profilePicture || '',
+    });
+  }
 
   const loadNotificationPreferences = async () => {
-    setIsLoadingPreferences(true);
-    setPreferencesError(null);
     try {
       setNotificationPreferences(await notificationService.getPreferences());
     } catch (error) {
@@ -76,8 +75,31 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
-    void loadNotificationPreferences();
+    let active = true;
+    notificationService
+      .getPreferences()
+      .then((preferences) => {
+        if (active) setNotificationPreferences(preferences);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setPreferencesError(
+            error instanceof Error ? error.message : 'Failed to load preferences'
+          );
+      })
+      .finally(() => {
+        if (active) setIsLoadingPreferences(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const retryNotificationPreferences = () => {
+    setIsLoadingPreferences(true);
+    setPreferencesError(null);
+    void loadNotificationPreferences();
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -242,7 +264,7 @@ export default function SettingsPage() {
             {!notificationPreferences && (
               <button
                 type="button"
-                onClick={() => void loadNotificationPreferences()}
+                onClick={retryNotificationPreferences}
                 className="ml-2 font-semibold underline"
               >
                 Retry
@@ -290,7 +312,7 @@ export default function SettingsPage() {
         ) : (
           <button
             type="button"
-            onClick={() => void loadNotificationPreferences()}
+            onClick={retryNotificationPreferences}
             className="min-h-11 rounded-lg border border-neutral-300 px-4 py-2 font-medium text-neutral-700 hover:bg-neutral-50"
           >
             Retry

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import { Container, ImageUpload } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { marketplaceService } from '@/services/api/marketplace.service';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { CreateMarketplaceProductPayload } from '@/types/marketplace';
 
@@ -70,17 +70,20 @@ const deliveryTypes = ['pickup', 'delivery', 'both'];
 
 function CreateProductContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const userId = user?.id;
   const { addToast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingProduct, setIsLoadingProduct] = useState(false);
-  const [productLoaded, setProductLoaded] = useState(false);
-  const [productId, setProductId] = useState<string | null>(null);
+  const productId = searchParams.get('productId');
+  const [loadResult, setLoadResult] = useState<{ key: string; success: boolean } | null>(null);
   const [persistedImages, setPersistedImages] = useState<string[]>([]);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [imageInput, setImageInput] = useState('');
+  const loadKey = JSON.stringify([productId, userId, loadAttempt]);
+  const isLoadingProduct = !!productId && !!userId && loadResult?.key !== loadKey;
+  const productLoaded = !productId || (loadResult?.key === loadKey && loadResult.success);
 
   const {
     control,
@@ -101,20 +104,9 @@ function CreateProductContent() {
 
   useEffect(() => {
     let active = true;
-    const id = new URLSearchParams(window.location.search).get('productId');
-    if (!id) {
-      setProductLoaded(true);
-      return () => {
-        active = false;
-      };
-    }
-
-    setProductId(id);
-    if (!userId) return;
-    setIsLoadingProduct(true);
-    setError(null);
+    if (!productId || !userId) return;
     marketplaceService
-      .getMyProductById(id)
+      .getMyProductById(productId)
       .then((product) => {
         if (!active) return;
         reset({
@@ -130,21 +122,20 @@ function CreateProductContent() {
           isAvailable: product.isAvailable,
         });
         setPersistedImages(product.images);
-        setProductLoaded(true);
+        setError(null);
+        setLoadResult({ key: loadKey, success: true });
       })
       .catch((loadError: unknown) => {
         if (active) {
           setError(loadError instanceof Error ? loadError.message : 'Failed to load your product');
+          setLoadResult({ key: loadKey, success: false });
         }
-      })
-      .finally(() => {
-        if (active) setIsLoadingProduct(false);
       });
 
     return () => {
       active = false;
     };
-  }, [reset, userId, loadAttempt]);
+  }, [reset, productId, userId, loadKey]);
 
   const handleAddImage = () => {
     if (imageInput && imageUrls.length < 10) {
@@ -232,7 +223,7 @@ function CreateProductContent() {
         )}
 
         {/* Error Alert */}
-        {error && (
+        {error && !isLoadingProduct && (
           <motion.div
             className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 flex items-center gap-3"
             initial={{ opacity: 0, y: -10 }}
@@ -243,7 +234,10 @@ function CreateProductContent() {
             {productId && !productLoaded && !isLoadingProduct && (
               <button
                 type="button"
-                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                onClick={() => {
+                  setError(null);
+                  setLoadAttempt((attempt) => attempt + 1);
+                }}
                 className="rounded-md border border-red-300 px-3 py-1 text-sm font-medium text-red-700 hover:bg-red-100"
               >
                 Retry loading product
@@ -261,8 +255,14 @@ function CreateProductContent() {
         >
           {/* Title */}
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">Title *</label>
+            <label
+              htmlFor="product-title"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
+              Title *
+            </label>
             <input
+              id="product-title"
               {...register('title')}
               type="text"
               placeholder="e.g., Gently Used MacBook Pro 2022"
@@ -274,8 +274,14 @@ function CreateProductContent() {
           {/* Category & Condition */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Category *</label>
+              <label
+                htmlFor="product-category"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Category *
+              </label>
               <select
+                id="product-category"
                 {...register('category')}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
@@ -292,8 +298,14 @@ function CreateProductContent() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Condition *</label>
+              <label
+                htmlFor="product-condition"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Condition *
+              </label>
               <select
+                id="product-condition"
                 {...register('condition')}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
@@ -313,10 +325,16 @@ function CreateProductContent() {
 
           {/* Price */}
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">Price *</label>
+            <label
+              htmlFor="product-price"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
+              Price *
+            </label>
             <div className="relative">
               <span className="absolute left-4 top-2.5 text-gray-600">$</span>
               <input
+                id="product-price"
                 {...register('price', { valueAsNumber: true })}
                 type="number"
                 placeholder="0.00"
@@ -330,8 +348,14 @@ function CreateProductContent() {
           {/* Location & University */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Location *</label>
+              <label
+                htmlFor="product-location"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Location *
+              </label>
               <input
+                id="product-location"
                 {...register('location')}
                 type="text"
                 placeholder="e.g., Campus Library, Main Street"
@@ -343,8 +367,14 @@ function CreateProductContent() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">University</label>
+              <label
+                htmlFor="product-university"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                University
+              </label>
               <input
+                id="product-university"
                 {...register('university')}
                 type="text"
                 placeholder="Your university (optional)"
@@ -355,8 +385,14 @@ function CreateProductContent() {
 
           {/* Delivery Type */}
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">Delivery Type</label>
+            <label
+              htmlFor="product-delivery"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
+              Delivery Type
+            </label>
             <select
+              id="product-delivery"
               {...register('deliveryType')}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
@@ -380,8 +416,14 @@ function CreateProductContent() {
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">Description *</label>
+            <label
+              htmlFor="product-description"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
+              Description *
+            </label>
             <textarea
+              id="product-description"
               {...register('description')}
               placeholder="Describe the item, its condition, features, and reason for selling..."
               rows={5}
@@ -394,9 +436,9 @@ function CreateProductContent() {
 
           {/* Images */}
           <div className="space-y-4">
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
+            <p className="block text-sm font-semibold text-gray-900 mb-2">
               Images * (Min 1, Max 10)
-            </label>
+            </p>
             <ImageUpload
               label="Product images"
               purpose="marketplace"
@@ -406,6 +448,7 @@ function CreateProductContent() {
             />
             <div className="flex gap-2 mb-4">
               <input
+                aria-label="Image URL"
                 type="url"
                 placeholder="Image URL (e.g., https://example.com/image.jpg)"
                 value={imageInput}
@@ -458,7 +501,9 @@ function CreateProductContent() {
 export default function CreateProductPage() {
   return (
     <ProtectedRoute>
-      <CreateProductContent />
+      <Suspense fallback={<p role="status">Loading your product...</p>}>
+        <CreateProductContent />
+      </Suspense>
     </ProtectedRoute>
   );
 }

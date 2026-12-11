@@ -6,7 +6,7 @@ import { AlertCircle, ArrowLeft, Loader } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { Container, ImageUpload } from '@/components/ui';
 import { useToast } from '@/contexts/ToastContext';
@@ -120,7 +120,7 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     formState: { errors },
   } = useForm<ListingFormData>({
@@ -145,7 +145,7 @@ export function ListingForm({ mode, listing }: ListingFormProps) {
       leaseDuration: (listing?.leaseDuration as ListingFormData['leaseDuration'] | null) ?? '',
     },
   });
-  const imageUrls = watch('images')
+  const imageUrls = useWatch({ control, name: 'images' })
     .split(/\r?\n/)
     .map((url) => url.trim())
     .filter(Boolean);

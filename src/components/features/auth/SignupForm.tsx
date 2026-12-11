@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion } from 'framer-motion';
 import { signupSchema, SignupFormData } from '@/lib/validation/auth';
@@ -26,13 +26,13 @@ export function SignupForm() {
     register,
     handleSubmit,
     formState: { errors },
-    watch,
+    control,
   } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
     mode: 'onBlur',
   });
 
-  const password = watch('password');
+  const password = useWatch({ control, name: 'password' });
 
   const onSubmit = async (data: SignupFormData) => {
     setIsLoading(true);

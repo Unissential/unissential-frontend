@@ -3,7 +3,11 @@ import { Server, Socket } from 'socket.io';
 import { z } from 'zod';
 import prisma from '@/config/database';
 import { hashAuthToken } from '@/services/auth.service';
-import { MessagingError, MessagingRateLimiter, MessagingService } from '@/services/messaging.service';
+import {
+  MessagingError,
+  MessagingRateLimiter,
+  MessagingService,
+} from '@/services/messaging.service';
 import { NotificationService } from '@/services/notification.service';
 import { ConversationDTO, MessageDTO, NotificationDTO } from '@/types';
 import { verifyToken } from '@/utils/auth';
@@ -14,11 +18,13 @@ const userRoom = (userId: string): string => `user:${userId}`;
 const sessionRoom = (sessionHash: string): string => `session:${sessionHash}`;
 const conversationRoom = (conversationId: string): string => `conversation:${conversationId}`;
 const conversationJoinSchema = z.object({ conversationId: z.string().cuid() }).strict();
-const messageEventSchema = z.object({
-  conversationId: z.string().cuid(),
-  content: z.string(),
-  clientMessageId: z.string().uuid(),
-}).strict();
+const messageEventSchema = z
+  .object({
+    conversationId: z.string().cuid(),
+    content: z.string(),
+    clientMessageId: z.string().uuid(),
+  })
+  .strict();
 const typingEventSchema = z.object({ conversationId: z.string().cuid() }).strict();
 
 interface AuthenticatedSocket extends Socket {
@@ -89,10 +95,12 @@ async function isSocketSessionValid(socket: AuthenticatedSocket): Promise<boolea
     where: { id: socket.data.sessionHash },
     select: { userId: true, expiresAt: true, user: { select: { isVerified: true } } },
   });
-  return !!session &&
+  return (
+    !!session &&
     session.userId === socket.data.userId &&
     session.expiresAt > new Date() &&
-    session.user.isVerified;
+    session.user.isVerified
+  );
 }
 
 function acknowledgeError(ack: Acknowledge | undefined, error: unknown): void {
@@ -158,7 +166,8 @@ export function attachMessagingRealtime(httpServer: HttpServer, clientUrl: strin
         next();
       })
       .catch((error: unknown) => {
-        const reason = error instanceof SocketAuthenticationError ? error.reason : 'verification-error';
+        const reason =
+          error instanceof SocketAuthenticationError ? error.reason : 'verification-error';
         logSafeError(`messaging socket authentication (${reason})`, error);
         next(new Error('Authentication required'));
       });
@@ -249,9 +258,11 @@ export function attachMessagingRealtime(httpServer: HttpServer, clientUrl: strin
         ack?.({ success: true, data: result.message });
         if (result.created) {
           await broadcastNewMessage(parsedEvent.conversationId, result.message);
-          await Promise.all(result.notificationDeliveries.map((delivery) =>
-            broadcastNewNotification(delivery.userId, delivery.notification)
-          ));
+          await Promise.all(
+            result.notificationDeliveries.map((delivery) =>
+              broadcastNewNotification(delivery.userId, delivery.notification)
+            )
+          );
         }
       } catch (error) {
         acknowledgeError(ack, error);
@@ -263,7 +274,12 @@ export function attachMessagingRealtime(httpServer: HttpServer, clientUrl: strin
         MessagingRateLimiter.consume(`read:${userId}`, 60, 60_000);
         const parsed = conversationJoinSchema.parse(payload);
         const result = await MessagingService.markRead(userId, parsed.conversationId);
-        broadcastConversationRead(userId, parsed.conversationId, result.lastReadAt, result.unreadCount);
+        broadcastConversationRead(
+          userId,
+          parsed.conversationId,
+          result.lastReadAt,
+          result.unreadCount
+        );
         ack?.({ success: true, data: result });
       } catch (error) {
         acknowledgeError(ack, error);
@@ -322,7 +338,10 @@ export function disconnectSessionSockets(sessionHash: string): void {
   socketServer?.in(sessionRoom(sessionHash)).disconnectSockets(true);
 }
 
-export async function broadcastNewMessage(conversationId: string, message: MessageDTO): Promise<void> {
+export async function broadcastNewMessage(
+  conversationId: string,
+  message: MessageDTO
+): Promise<void> {
   if (!socketServer) return;
   try {
     const participantIds = await MessagingService.getConversationParticipantIds(conversationId);
@@ -337,7 +356,10 @@ export async function broadcastNewMessage(conversationId: string, message: Messa
   }
 }
 
-export async function broadcastNewNotification(userId: string, notification: NotificationDTO): Promise<void> {
+export async function broadcastNewNotification(
+  userId: string,
+  notification: NotificationDTO
+): Promise<void> {
   if (!socketServer) return;
   try {
     const unreadCount = await NotificationService.getUnreadCount(userId);
@@ -386,7 +408,8 @@ export async function broadcastNotificationDeleted(userId: string, id: string): 
 
 export function broadcastConversationCreated(conversation: ConversationDTO): void {
   if (!socketServer) return;
-  socketServer.to(conversation.participants.map((participant) => userRoom(participant.id)))
+  socketServer
+    .to(conversation.participants.map((participant) => userRoom(participant.id)))
     .emit('conversation:created', conversation);
 }
 

@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { messagingService } from '@/services/api/messaging.service';
 import { notificationService } from '@/services/api/notification.service';
@@ -19,14 +27,31 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
+  const ownerId = isAuthenticated ? (user?.id ?? null) : null;
+  const [countOwnerId, setCountOwnerId] = useState(ownerId);
+  const countGeneration = useRef(0);
+  if (countOwnerId !== ownerId) {
+    setCountOwnerId(ownerId);
+    setUnreadCount(0);
+    setNotificationUnreadCount(0);
+  }
+
+  useEffect(() => {
+    countGeneration.current += 1;
+    return () => {
+      countGeneration.current += 1;
+    };
+  }, [ownerId]);
 
   const refreshUnreadCount = useCallback(async () => {
     if (!isAuthenticated) {
       setUnreadCount(0);
       return;
     }
+    const generation = countGeneration.current;
     try {
-      setUnreadCount(await messagingService.getUnreadCount());
+      const count = await messagingService.getUnreadCount();
+      if (countGeneration.current === generation) setUnreadCount(count);
     } catch (error) {
       console.error('Unable to refresh unread message count:', error);
     }
@@ -37,19 +62,17 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       setNotificationUnreadCount(0);
       return;
     }
+    const generation = countGeneration.current;
     try {
-      setNotificationUnreadCount(await notificationService.getUnreadCount());
+      const count = await notificationService.getUnreadCount();
+      if (countGeneration.current === generation) setNotificationUnreadCount(count);
     } catch (error) {
       console.error('Unable to refresh unread notification count:', error);
     }
   }, [isAuthenticated]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) {
-      setUnreadCount(0);
-      setNotificationUnreadCount(0);
-      return;
-    }
+    if (!isAuthenticated || !user?.id) return;
     const socket = getMessagingSocket();
     const handleUnreadCount = (event: { unreadCount: number }) => setUnreadCount(event.unreadCount);
     const handleNotificationUnreadCount = (event: { unreadCount: number }) =>

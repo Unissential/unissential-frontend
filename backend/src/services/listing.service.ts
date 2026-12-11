@@ -1,7 +1,7 @@
 import prisma from '@/config/database';
 import { Listing, Prisma, User } from '@prisma/client';
 import { ListingDTO, CreateListingPayload } from '@/types';
-import { calculatePagination, formatPaginatedResponse } from '@/utils/auth';
+import { calculatePagination, formatPaginatedResponse, PaginatedResult } from '@/utils/auth';
 import {
   cleanupImageAssets,
   detachResourceImageAssets,
@@ -54,7 +54,7 @@ export class ListingService {
       isAvailable?: boolean;
     },
     sort?: 'newest' | 'price-asc' | 'price-desc'
-  ) {
+  ): Promise<PaginatedResult<ListingDTO>> {
     const { skip, take } = calculatePagination(page, limit);
 
     const where: Prisma.ListingWhereInput = {};
@@ -306,7 +306,11 @@ export class ListingService {
   /**
    * Get user's listings
    */
-  static async getUserListings(userId: string, page: number = 1, limit: number = 10) {
+  static async getUserListings(
+    userId: string,
+    page: number = 1,
+    limit: number = 10
+  ): Promise<PaginatedResult<ListingDTO>> {
     const { skip, take } = calculatePagination(page, limit);
 
     const [listings, total] = await Promise.all([

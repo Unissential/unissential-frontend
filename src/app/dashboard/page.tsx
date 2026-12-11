@@ -22,26 +22,25 @@ const item = {
 function DashboardContent() {
   const { user } = useAuth();
   const userId = user?.id;
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadedSummary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const requestKey = userId ? `${userId}:${retryCount}` : null;
+  const isLoading = requestKey !== null && loadedKey !== requestKey;
+  const summary = requestKey !== null && loadedKey === requestKey ? loadedSummary : null;
+  const error = requestKey !== null && loadedKey === requestKey ? loadError : null;
 
   useEffect(() => {
     let active = true;
-    if (!userId) {
-      setIsLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    setIsLoading(true);
-    setError(null);
+    if (!requestKey) return;
     dashboardService
       .getSummary()
       .then((data) => {
-        if (active) setSummary(data);
+        if (active) {
+          setSummary(data);
+          setError(null);
+        }
       })
       .catch((loadError: unknown) => {
         if (active) {
@@ -49,13 +48,13 @@ function DashboardContent() {
         }
       })
       .finally(() => {
-        if (active) setIsLoading(false);
+        if (active) setLoadedKey(requestKey);
       });
 
     return () => {
       active = false;
     };
-  }, [userId, retryCount]);
+  }, [requestKey]);
 
   if (isLoading) {
     return (

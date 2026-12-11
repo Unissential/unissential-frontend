@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Container } from '@/components/ui';
 import { ListingCard } from '@/components/features/leasing/ListingCard';
@@ -139,59 +139,52 @@ function buildListingUrl(filters: ListingFilters, page: number) {
   return params.toString();
 }
 
-export default function LeasingPage() {
+function LeasingContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const [initialState] = useState(() => readListingUrl(searchParams.toString()));
   const [listings, setListings] = useState<ListingDTO[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<ListingFilters>({ sort: 'newest', isAvailable: true });
-  const [currentPage, setCurrentPage] = useState(1);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
+  const [filters, setFilters] = useState<ListingFilters>(initialState.filters);
+  const [currentPage, setCurrentPage] = useState(initialState.page);
   const [totalPages, setTotalPages] = useState(1);
   const [totalListings, setTotalListings] = useState(0);
-  const [urlReady, setUrlReady] = useState(false);
-  const [urlError, setUrlError] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(initialState.error);
   const [retryCount, setRetryCount] = useState(0);
+  const requestKey = JSON.stringify([filters, currentPage, retryCount]);
+  const isLoading = loadedKey !== requestKey;
+  const error = isLoading ? null : loadError;
 
   useEffect(() => {
-    const state = readListingUrl(window.location.search);
-    setFilters(state.filters);
-    setCurrentPage(state.page);
-    setUrlError(state.error);
-    setUrlReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!urlReady || urlError) return;
+    if (urlError) return;
     const query = buildListingUrl(filters, currentPage);
     router.replace(query ? `/leasing?${query}` : '/leasing', { scroll: false });
-  }, [currentPage, filters, router, urlError, urlReady]);
+  }, [currentPage, filters, router, urlError]);
 
   useEffect(() => {
-    if (!urlReady || urlError) return;
+    if (urlError) return;
     let active = true;
-
-    const loadListings = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const response = await listingService.getAllListings(currentPage, 12, filters);
+    listingService
+      .getAllListings(currentPage, 12, filters)
+      .then((response) => {
         if (!active) return;
+        setError(null);
         setListings(response.data);
         setTotalPages(response.pagination.pages);
         setTotalListings(response.pagination.total);
-      } catch (loadError) {
+      })
+      .catch((loadError: unknown) => {
         if (!active) return;
         setError(loadError instanceof Error ? loadError.message : 'Failed to load listings');
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    };
-
-    void loadListings();
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
+      });
     return () => {
       active = false;
     };
-  }, [currentPage, filters, retryCount, urlError, urlReady]);
+  }, [currentPage, filters, requestKey, urlError]);
 
   const handleFilterChange = useCallback((newFilters: ListingFilters) => {
     setUrlError(null);
@@ -208,7 +201,7 @@ export default function LeasingPage() {
   return (
     <Container>
       <div className="py-12">
-        {urlReady && !urlError && (
+        {!urlError && (
           <SearchSection
             key="housing-search"
             initialFilters={filters}
@@ -301,5 +294,13 @@ export default function LeasingPage() {
         )}
       </div>
     </Container>
+  );
+}
+
+export default function LeasingPage() {
+  return (
+    <Suspense fallback={<p role="status">Loading listings...</p>}>
+      <LeasingContent />
+    </Suspense>
   );
 }

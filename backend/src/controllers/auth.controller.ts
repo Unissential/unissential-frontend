@@ -13,12 +13,12 @@ const cookieOptions = {
 };
 
 export class AuthController {
-  static async signup(req: AuthRequest, res: Response) {
+  static async signup(req: AuthRequest, res: Response): Promise<Response> {
     const result = await AuthService.signup(req.body as SignupPayload);
     return res.status(202).json({ success: true, data: result, message: result.message });
   }
 
-  static async login(req: AuthRequest, res: Response) {
+  static async login(req: AuthRequest, res: Response): Promise<Response> {
     try {
       const { token, user, expiresAt } = await AuthService.login(req.body as LoginPayload);
       res.cookie('unissential_session', token, { ...cookieOptions, expires: expiresAt });
@@ -34,7 +34,7 @@ export class AuthController {
     }
   }
 
-  static async verifyEmail(req: AuthRequest, res: Response) {
+  static async verifyEmail(req: AuthRequest, res: Response): Promise<Response> {
     try {
       const { user, notification } = await AuthService.verifyEmail(req.body.token);
       await broadcastNewNotification(user.id, notification);
@@ -49,18 +49,18 @@ export class AuthController {
     }
   }
 
-  static async resendVerification(req: AuthRequest, res: Response) {
+  static async resendVerification(req: AuthRequest, res: Response): Promise<Response> {
     const result = await AuthService.resendVerificationEmail(req.body.email);
     return res.status(200).json({ success: true, data: result, message: result.message });
   }
 
-  static async getMe(req: AuthRequest, res: Response) {
+  static async getMe(req: AuthRequest, res: Response): Promise<Response> {
     if (!req.userId)
       return res.status(401).json({ success: false, error: 'Authentication required' });
     return res.status(200).json({ success: true, data: await AuthService.getUserById(req.userId) });
   }
 
-  static async updateProfile(req: AuthRequest, res: Response) {
+  static async updateProfile(req: AuthRequest, res: Response): Promise<Response> {
     if (!req.userId)
       return res.status(401).json({ success: false, error: 'Authentication required' });
     return res.status(200).json({
@@ -78,7 +78,7 @@ export class AuthController {
     return res.status(200).json({ success: true });
   }
 
-  static async logout(req: AuthRequest, res: Response) {
+  static async logout(req: AuthRequest, res: Response): Promise<Response> {
     if (req.sessionHash) await prisma.authSession.deleteMany({ where: { id: req.sessionHash } });
     if (req.sessionHash) disconnectSessionSockets(req.sessionHash);
     res.clearCookie('unissential_session', cookieOptions);

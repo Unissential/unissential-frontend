@@ -1,7 +1,7 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Loader, MessageCircle, RefreshCw, Search, Send } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -87,17 +87,21 @@ function upsertMessage(messages: MessageDTO[], incoming: MessageDTO) {
   return updated;
 }
 
-export default function MessagesPage() {
+function MessagesContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const [conversations, setConversations] = useState<ConversationDTO[]>([]);
   const [totalConversations, setTotalConversations] = useState(0);
   const [conversationPage, setConversationPage] = useState(1);
   const [conversationSearch, setConversationSearch] = useState('');
   const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    searchParams.get('conversation')
+  );
   const [messages, setMessages] = useState<MessageDTO[]>([]);
   const [loadingConversations, setLoadingConversations] = useState(true);
+  const [loadedConversationOwner, setLoadedConversationOwner] = useState<string | null>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -117,13 +121,31 @@ export default function MessagesPage() {
   const [typingUserIds, setTypingUserIds] = useState<string[]>([]);
   const selectedIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | undefined>(undefined);
-  const failedMessageRef = useRef<{ content: string; clientMessageId: string } | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentlyTypingRef = useRef(false);
   const messagesLoadedRef = useRef(false);
   const typingExpiryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const conversationSearchRef = useRef('');
   const lastConversationSearchRef = useRef<string | null>(null);
+  const messageStateKey = JSON.stringify([
+    selectedId,
+    isAuthenticated,
+    user?.id,
+    messageLoadAttempt,
+  ]);
+  const [previousMessageStateKey, setPreviousMessageStateKey] = useState(messageStateKey);
+
+  if (previousMessageStateKey !== messageStateKey) {
+    setPreviousMessageStateKey(messageStateKey);
+    setLoadingMessages(!!selectedId && isAuthenticated);
+    setMessageError(null);
+    setMessages([]);
+    setPendingMessage(null);
+    setOnlineUserIds([]);
+    setTypingUserIds([]);
+    setHasMore(false);
+    setNextCursor(null);
+  }
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
@@ -170,9 +192,32 @@ export default function MessagesPage() {
   };
 
   useEffect(() => {
-    if (!isAuthLoading && isAuthenticated) void loadConversations();
-    if (!isAuthLoading && !isAuthenticated) setLoadingConversations(false);
-  }, [isAuthLoading, isAuthenticated, loadConversations]);
+    if (isAuthLoading || !isAuthenticated || !user?.id) return;
+    let active = true;
+    messagingService
+      .listConversations(1, 30, '')
+      .then((result) => {
+        if (!active) return;
+        setListError(null);
+        setConversations(result.data);
+        setTotalConversations(result.pagination.total);
+        setConversationPage(1);
+        setSelectedId((current) => current ?? result.data[0]?.id ?? null);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setListError(error instanceof Error ? error.message : 'Unable to load conversations');
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingConversations(false);
+          setLoadedConversationOwner(user.id);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthLoading, isAuthenticated, user?.id]);
 
   useEffect(() => {
     conversationSearchRef.current = conversationSearch;
@@ -188,12 +233,6 @@ export default function MessagesPage() {
     }, 250);
     return () => clearTimeout(timer);
   }, [conversationSearch, isAuthenticated, loadConversations]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
-    const requestedConversation = new URLSearchParams(window.location.search).get('conversation');
-    if (requestedConversation) setSelectedId(requestedConversation);
-  }, [isAuthenticated, user?.id]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) return;
@@ -324,22 +363,11 @@ export default function MessagesPage() {
 
   useEffect(() => {
     if (!selectedId || !isAuthenticated) {
-      setMessages([]);
       messagesLoadedRef.current = false;
       return;
     }
     let active = true;
     const socket = getMessagingSocket();
-    setLoadingMessages(true);
-    setMessageError(null);
-    setMessages([]);
-    setPendingMessage(null);
-    failedMessageRef.current = null;
-    setOnlineUserIds([]);
-    setTypingUserIds([]);
-    setHasMore(false);
-    setNextCursor(null);
-
     const joinConversation = () => socket.emit('conversation:join', { conversationId: selectedId });
     const handleVisibility = () => {
       if (document.visibilityState !== 'visible' || !messagesLoadedRef.current) return;
@@ -392,7 +420,7 @@ export default function MessagesPage() {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       currentlyTypingRef.current = false;
     };
-  }, [selectedId, isAuthenticated, loadConversations, messageLoadAttempt]);
+  }, [selectedId, isAuthenticated, user?.id, loadConversations, messageLoadAttempt]);
 
   const selectedConversation = conversations.find((conversation) => conversation.id === selectedId);
   const participant =
@@ -433,13 +461,11 @@ export default function MessagesPage() {
     setPendingMessage({ content, clientMessageId, status: 'pending' });
     try {
       const message = await messagingService.sendMessage(selectedId, content, clientMessageId);
-      failedMessageRef.current = null;
       setPendingMessage(null);
       setMessages((current) => upsertMessage(current, message));
       setInputValue((current) => (current.trim() === content ? '' : current));
       void loadConversations(true);
     } catch (error) {
-      failedMessageRef.current = { content, clientMessageId };
       setPendingMessage({ content, clientMessageId, status: 'failed' });
       setMessageError(
         error instanceof Error ? error.message : 'Unable to send message. Retry to safely resend.'
@@ -453,7 +479,7 @@ export default function MessagesPage() {
     event.preventDefault();
     if (!selectedId || !user?.id || !inputValue.trim() || isSending) return;
     const content = inputValue.trim();
-    const failed = failedMessageRef.current;
+    const failed = pendingMessage?.status === 'failed' ? pendingMessage : null;
     const clientMessageId =
       failed?.content === content ? failed.clientMessageId : crypto.randomUUID();
     await sendContent(content, clientMessageId);
@@ -477,7 +503,7 @@ export default function MessagesPage() {
   };
 
   const retryMessages = () => {
-    const failedMessage = failedMessageRef.current;
+    const failedMessage = pendingMessage?.status === 'failed' ? pendingMessage : null;
     if (failedMessage && selectedId) {
       void sendContent(failedMessage.content, failedMessage.clientMessageId);
       return;
@@ -540,7 +566,7 @@ export default function MessagesPage() {
               />
             </label>
           </div>
-          {loadingConversations ? (
+          {loadingConversations || loadedConversationOwner !== user.id ? (
             <div className="flex flex-1 items-center justify-center text-neutral-600" role="status">
               <Loader className="animate-spin" />
               <span className="ml-2">Loading conversations...</span>
@@ -680,7 +706,7 @@ export default function MessagesPage() {
                     onClick={retryMessages}
                     className="flex-shrink-0 text-sm font-semibold text-red-800 underline"
                   >
-                    {failedMessageRef.current ? 'Retry send' : 'Retry'}
+                    {pendingMessage?.status === 'failed' ? 'Retry send' : 'Retry'}
                   </button>
                 </div>
               )}
@@ -795,5 +821,13 @@ export default function MessagesPage() {
         </div>
       </div>
     </section>
+  );
+}
+
+export default function MessagesPage() {
+  return (
+    <Suspense fallback={<p role="status">Loading messages...</p>}>
+      <MessagesContent />
+    </Suspense>
   );
 }

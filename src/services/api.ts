@@ -64,7 +64,7 @@ const createApiClient = (): AxiosInstance => {
       if (error.response?.status === 401) {
         localStorage.removeItem('auth_token');
         if (typeof window !== 'undefined') {
-          window.location.href = '/login';
+          window.dispatchEvent(new Event('legacy-session-expired'));
         }
       }
 

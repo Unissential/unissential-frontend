@@ -135,10 +135,17 @@ async function getContextTarget(
   if (contextType === 'marketplace') {
     const product = await prisma.marketplaceProduct.findUnique({
       where: { id: resourceId },
-      select: { id: true, title: true, sellerId: true, isAvailable: true, seller: { select: { isVerified: true } } },
+      select: {
+        id: true,
+        title: true,
+        sellerId: true,
+        isAvailable: true,
+        seller: { select: { isVerified: true } },
+      },
     });
     if (!product) throw new MessagingError(404, 'Marketplace listing not found');
-    if (!product.isAvailable) throw new MessagingError(409, 'This marketplace listing is no longer available');
+    if (!product.isAvailable)
+      throw new MessagingError(409, 'This marketplace listing is no longer available');
     if (!product.seller.isVerified) throw new MessagingError(404, 'Marketplace listing not found');
     return {
       recipientId: product.sellerId,
@@ -151,10 +158,17 @@ async function getContextTarget(
   if (contextType === 'listing') {
     const listing = await prisma.listing.findUnique({
       where: { id: resourceId },
-      select: { id: true, title: true, ownerId: true, isAvailable: true, owner: { select: { isVerified: true } } },
+      select: {
+        id: true,
+        title: true,
+        ownerId: true,
+        isAvailable: true,
+        owner: { select: { isVerified: true } },
+      },
     });
     if (!listing) throw new MessagingError(404, 'Property listing not found');
-    if (!listing.isAvailable) throw new MessagingError(409, 'This property listing is no longer available');
+    if (!listing.isAvailable)
+      throw new MessagingError(409, 'This property listing is no longer available');
     if (!listing.owner.isVerified) throw new MessagingError(404, 'Property listing not found');
     return {
       recipientId: listing.ownerId,
@@ -168,7 +182,8 @@ async function getContextTarget(
     where: { id: resourceId },
     select: { id: true, userId: true, user: { select: { isVerified: true } } },
   });
-  if (!profile || !profile.user.isVerified) throw new MessagingError(404, 'Roommate profile not found');
+  if (!profile || !profile.user.isVerified)
+    throw new MessagingError(404, 'Roommate profile not found');
   return {
     recipientId: profile.userId,
     contextType,
@@ -207,19 +222,21 @@ export class MessagingService {
       participants: { some: { userId } },
     };
     if (search) {
-      where.AND = [{
-        OR: [
-          { contextTitle: { contains: search, mode: 'insensitive' } },
-          {
-            participants: {
-              some: {
-                userId: { not: userId },
-                user: { is: { name: { contains: search, mode: 'insensitive' } } },
+      where.AND = [
+        {
+          OR: [
+            { contextTitle: { contains: search, mode: 'insensitive' } },
+            {
+              participants: {
+                some: {
+                  userId: { not: userId },
+                  user: { is: { name: { contains: search, mode: 'insensitive' } } },
+                },
               },
             },
-          },
-        ],
-      }];
+          ],
+        },
+      ];
     }
 
     const [conversations, total] = await prisma.$transaction([
@@ -257,15 +274,21 @@ export class MessagingService {
       resourceId?: string;
     }
   ): Promise<{ conversation: ConversationDTO; created: boolean }> {
-    const target = input.contextType && input.resourceId
-      ? await getContextTarget(input.contextType, input.resourceId)
-      : await this.getDirectTarget(input.recipientId);
+    const target =
+      input.contextType && input.resourceId
+        ? await getContextTarget(input.contextType, input.resourceId)
+        : await this.getDirectTarget(input.recipientId);
 
     if (target.recipientId === userId) {
       throw new MessagingError(400, 'You cannot message yourself');
     }
 
-    const key = dedupeKey(userId, target.recipientId, target.contextType ?? undefined, target.contextId ?? undefined);
+    const key = dedupeKey(
+      userId,
+      target.recipientId,
+      target.contextType ?? undefined,
+      target.contextId ?? undefined
+    );
     const existing = await prisma.conversation.findUnique({
       where: { dedupeKey: key },
       include: conversationInclude,
@@ -359,7 +382,7 @@ export class MessagingService {
     });
     const hasMore = rows.length > limit;
     const pageRows = rows.slice(0, limit);
-    const nextCursor = hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null;
+    const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
     return {
       data: pageRows.reverse().map(messageDto),
       pagination: { limit, hasMore, nextCursor },
@@ -371,7 +394,11 @@ export class MessagingService {
     conversationId: string,
     content: string,
     clientMessageId: string
-  ): Promise<{ message: MessageDTO; created: boolean; notificationDeliveries: NotificationDelivery[] }> {
+  ): Promise<{
+    message: MessageDTO;
+    created: boolean;
+    notificationDeliveries: NotificationDelivery[];
+  }> {
     const normalizedContent = content.trim();
     if (!normalizedContent) throw new MessagingError(400, 'Message content is required');
     if (normalizedContent.length > 5000) throw new MessagingError(400, 'Message is too long');

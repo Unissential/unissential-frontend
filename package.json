@@ -7,8 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "lint:fix": "next lint --fix",
+    "lint": "eslint --config frontend-eslint.config.mjs src",
+    "lint:fix": "eslint --config frontend-eslint.config.mjs src --fix",
     "test:api-client": "node --test tests/api-client.test.cjs",
     "test:image-url": "node --test tests/image-url.test.cjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,json,css}\"",
@@ -20,7 +20,7 @@
     "clsx": "^2.1.0",
     "framer-motion": "^12.39.0",
     "lucide-react": "latest",
-    "next": "^15.0.0",
+    "next": "^16.5.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hook-form": "^7.76.1",
@@ -33,11 +33,17 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.0",
-    "eslint": "^8.54.0",
-    "eslint-config-next": "^15.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "jsdom": "^26.1.0",
     "postcss": "^8.4.0",
     "prettier": "^3.1.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.3.0"
+  },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.2"
+    }
   }
 }
