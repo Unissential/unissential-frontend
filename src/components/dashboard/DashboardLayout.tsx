@@ -19,7 +19,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         <DashboardNavbar onMenuClick={toggleSidebar} sidebarOpen={sidebarOpen} />
         <div className="flex">
           <Sidebar isOpen={sidebarOpen} onClose={toggleSidebar} />
-          <main className="flex-1 pt-20 pb-8">
+          <main className="min-w-0 flex-1 pt-20 pb-8">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}

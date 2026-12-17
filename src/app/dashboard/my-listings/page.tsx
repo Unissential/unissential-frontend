@@ -138,7 +138,7 @@ function MyListingsContent() {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                      <span className="text-gray-400">No image</span>
+                      <span className="text-gray-600">No image</span>
                     </div>
                   )}
                 </div>

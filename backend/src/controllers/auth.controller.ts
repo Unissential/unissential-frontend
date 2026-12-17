@@ -25,9 +25,25 @@ export class AuthController {
       return res.status(200).json({ success: true, data: { user } });
     } catch (error) {
       if (error instanceof Error && error.message === 'Invalid email or password') {
+        console.warn(
+          JSON.stringify({
+            timestamp: new Date().toISOString(),
+            event: 'authentication_failure',
+            reason: 'invalid_credentials',
+            requestId: res.locals.requestId,
+          })
+        );
         return res.status(401).json({ success: false, error: 'Invalid email or password' });
       }
       if (error instanceof Error && error.message === 'Email verification required') {
+        console.warn(
+          JSON.stringify({
+            timestamp: new Date().toISOString(),
+            event: 'authentication_failure',
+            reason: 'email_verification_required',
+            requestId: res.locals.requestId,
+          })
+        );
         return res.status(403).json({ success: false, error: error.message });
       }
       throw error;

@@ -176,7 +176,7 @@ function MyProductsContent() {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                        <span className="text-gray-400 text-sm">No image</span>
+                        <span className="text-gray-600 text-sm">No image</span>
                       </div>
                     )}
                     {!product.isAvailable && (
@@ -188,12 +188,14 @@ function MyProductsContent() {
                 </Link>
 
                 {/* Content */}
-                <div className="flex-1 flex flex-col justify-between">
+                <div className="min-w-0 flex-1 flex flex-col justify-between">
                   <div>
                     <div className="flex items-start justify-between gap-4 mb-2">
-                      <div>
-                        <h3 className="font-semibold text-gray-900">{product.title}</h3>
-                        <p className="text-sm text-gray-600 line-clamp-2">{product.description}</p>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="break-words font-semibold text-gray-900">{product.title}</h3>
+                        <p className="break-words text-sm text-gray-600 line-clamp-2">
+                          {product.description}
+                        </p>
                       </div>
                       <span
                         className={`px-3 py-1 rounded-lg text-sm font-semibold flex-shrink-0 ${
@@ -257,7 +259,7 @@ function MyProductsContent() {
                       <button
                         onClick={() => handleMarkSold(product.id)}
                         disabled={markingSoldId === product.id}
-                        className="px-3 py-2 text-green-600 hover:text-green-700 border border-green-200 hover:bg-green-50 rounded-lg transition-colors font-medium text-sm disabled:opacity-50 flex items-center gap-1"
+                        className="px-3 py-2 text-green-700 hover:text-green-800 border border-green-200 hover:bg-green-50 rounded-lg transition-colors font-medium text-sm disabled:opacity-50 flex items-center gap-1"
                       >
                         <CheckCircle className="w-4 h-4" />
                         {markingSoldId === product.id ? 'Marking...' : 'Mark Sold'}

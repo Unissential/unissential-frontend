@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Heart, MessageCircle, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -26,6 +26,46 @@ export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property, saveEn
   const [dialog, setDialog] = useState<'tour' | null>(null);
   const [isStartingChat, setIsStartingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!dialog) return;
+
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialogElement = dialogRef.current;
+    const focusableButtons =
+      dialogElement?.querySelectorAll<HTMLButtonElement>('button:not([disabled])');
+    focusableButtons?.[0]?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setDialog(null);
+        return;
+      }
+      if (event.key !== 'Tab' || !focusableButtons?.length) return;
+
+      const first = focusableButtons[0];
+      const last = focusableButtons[focusableButtons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (!dialogElement?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, [dialog]);
 
   const startConversation = async () => {
     if (!isAuthenticated) {
@@ -145,9 +185,11 @@ export const BookingSidebar: React.FC<BookingSidebarProps> = ({ property, saveEn
           }}
         >
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="listing-action-dialog-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"

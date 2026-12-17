@@ -617,7 +617,7 @@ function MessagesContent() {
                           conversation.context?.title ||
                           'Conversation started'}
                       </span>
-                      <span className="mt-1 block text-xs text-neutral-500">
+                      <span className="mt-1 block text-xs text-neutral-600">
                         {messageTime(conversation.updatedAt)}
                       </span>
                     </span>
@@ -752,15 +752,17 @@ function MessagesContent() {
                             <div
                               className={`max-w-[85%] break-words rounded-2xl px-4 py-2.5 sm:max-w-[70%] ${own ? 'rounded-br-sm bg-primary-600 text-white' : 'rounded-bl-sm bg-neutral-100 text-neutral-900'}`}
                             >
-                              <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+                              <p className="!text-white whitespace-pre-wrap text-sm">
+                                {message.content}
+                              </p>
                               <time
-                                className={`mt-1 block text-right text-[11px] ${own ? 'text-primary-100' : 'text-neutral-500'}`}
+                                className={`mt-1 block text-right text-[11px] ${own ? 'text-white' : 'text-neutral-600'}`}
                                 dateTime={new Date(message.createdAt).toISOString()}
                               >
                                 {messageTime(message.createdAt)}
                               </time>
                               {own && (
-                                <span className="block text-right text-[10px] text-primary-100">
+                                <span className="block text-right text-[10px] text-white">
                                   {isRead ? 'Read' : 'Sent'}
                                 </span>
                               )}
@@ -773,7 +775,7 @@ function MessagesContent() {
                       <div className="flex justify-end">
                         <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary-600 px-4 py-2.5 text-white sm:max-w-[70%]">
                           <p className="whitespace-pre-wrap text-sm">{pendingMessage.content}</p>
-                          <span className="mt-1 block text-right text-[11px] text-primary-100">
+                          <span className="mt-1 block text-right text-[11px] text-white">
                             {pendingMessage.status === 'pending' ? 'Sending…' : 'Not sent'}
                           </span>
                           {pendingMessage.status === 'failed' && (

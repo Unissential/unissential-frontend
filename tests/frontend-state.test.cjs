@@ -64,14 +64,28 @@ function renderHook(hook, initialProps) {
 test('global navigation is not duplicated on dashboard routes', () => {
   const { renderToStaticMarkup } = require('react-dom/server');
   let pathname = '/dashboard/messages';
-  const element = (tag) => ({ children, whileHover, whileTap, ...props }) =>
-    React.createElement(tag, props, children);
+  const element =
+    (tag) =>
+    ({ children, whileHover, whileTap, ...props }) =>
+      React.createElement(tag, props, children);
   const { Navbar } = loadHook('src/components/layout/Navbar.tsx', {
     'next/link': { __esModule: true, default: element('a') },
     'next/navigation': { useRouter: () => ({}), usePathname: () => pathname },
-    'framer-motion': { motion: { nav: element('nav'), div: element('div'), a: element('a'), button: element('button') }, AnimatePresence: element('div') },
+    'framer-motion': {
+      motion: {
+        nav: element('nav'),
+        div: element('div'),
+        a: element('a'),
+        button: element('button'),
+      },
+      AnimatePresence: element('div'),
+    },
     'lucide-react': { Menu: element('span'), X: element('span') },
-    '@/components/ui': { PremiumButton: element('button'), Container: element('div'), Logo: element('span') },
+    '@/components/ui': {
+      PremiumButton: element('button'),
+      Container: element('div'),
+      Logo: element('span'),
+    },
     '@/lib/utils': {},
     '@/contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true }) },
     '@/contexts/ToastContext': { useToast: () => ({ addToast() {} }) },
@@ -82,25 +96,38 @@ test('global navigation is not duplicated on dashboard routes', () => {
 });
 
 test('dashboard profile menu exposes its state and a single settings link', async () => {
-  const element = (tag) => ({ children, whileHover, initial, animate, exit, transition, ...props }) =>
-    React.createElement(tag, props, children);
+  const element =
+    (tag) =>
+    ({ children, whileHover, initial, animate, exit, transition, ...props }) =>
+      React.createElement(tag, props, children);
   const { DashboardNavbar } = loadHook('src/components/dashboard/DashboardNavbar.tsx', {
     'next/link': { __esModule: true, default: element('a') },
     'next/image': { __esModule: true, default: element('img') },
     'next/navigation': { useRouter: () => ({}) },
-    'framer-motion': { motion: { nav: element('nav'), div: element('div'), button: element('button') } },
-    'lucide-react': { Menu: element('span'), Bell: element('span'), LogOut: element('span'), MessageCircle: element('span') },
+    'framer-motion': {
+      motion: { nav: element('nav'), div: element('div'), button: element('button') },
+    },
+    'lucide-react': {
+      Menu: element('span'),
+      Bell: element('span'),
+      LogOut: element('span'),
+      MessageCircle: element('span'),
+    },
     '@/lib/utils': {},
     '@/hooks/useDashboard': { useCurrentUser: () => ({ user: { name: 'Synthetic Student' } }) },
     '@/contexts/AuthContext': { useAuth: () => ({ logout() {} }) },
     '@/contexts/ToastContext': { useToast: () => ({ addToast() {} }) },
-    '@/contexts/MessagingContext': { useMessaging: () => ({ unreadCount: 0, notificationUnreadCount: 0 }) },
+    '@/contexts/MessagingContext': {
+      useMessaging: () => ({ unreadCount: 0, notificationUnreadCount: 0 }),
+    },
   });
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
-    await act(async () => root.render(React.createElement(DashboardNavbar, { onMenuClick() {}, sidebarOpen: false })));
+    await act(async () =>
+      root.render(React.createElement(DashboardNavbar, { onMenuClick() {}, sidebarOpen: false }))
+    );
     const profile = container.querySelector('button[aria-expanded="false"]:not([aria-label])');
     assert.ok(profile);
     await act(async () => profile.click());
@@ -113,6 +140,167 @@ test('dashboard profile menu exposes its state and a single settings link', asyn
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+test('marketplace filters have associated visible labels', () => {
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const element =
+    (tag) =>
+    ({ children, initial, animate, variants, ...props }) =>
+      React.createElement(tag, props, children);
+  const { default: MarketplacePage } = loadHook('src/app/marketplace/page.tsx', {
+    'framer-motion': { motion: { div: element('div') } },
+    'lucide-react': { Loader: element('span'), Plus: element('span'), Heart: element('span') },
+    '@/components/ui': { Container: element('div') },
+    '@/services/api/marketplace.service': { marketplaceService: {} },
+    '@/contexts/ToastContext': { useToast: () => ({ addToast() {} }) },
+    '@/contexts/AuthContext': { useAuth: () => ({ user: null }) },
+    'next/link': { __esModule: true, default: element('a') },
+    'next/image': { __esModule: true, default: element('img') },
+  });
+  const rendered = new JSDOM(renderToStaticMarkup(React.createElement(MarketplacePage)));
+  const controls = [...rendered.window.document.querySelectorAll('input, select')];
+  assert.equal(controls.length, 9);
+  for (const control of controls) {
+    assert.ok(control.labels.length, `${control.id || control.tagName} has no associated label`);
+    assert.ok(control.labels[0].textContent.trim());
+  }
+});
+
+test('marketplace retries a failed request and renders recovered products', async () => {
+  const element =
+    (tag) =>
+    ({ children, initial, animate, variants, transition, whileHover, ...props }) =>
+      React.createElement(tag, props, children);
+  let requests = 0;
+  const product = {
+    id: 'synthetic-recovered-product',
+    title: 'Recovered synthetic product',
+    description: 'Synthetic retry fixture',
+    price: 12,
+    location: 'Synthetic Test City',
+    condition: 'good',
+    category: 'textbooks',
+    images: [],
+    isAvailable: true,
+    seller: { id: 'synthetic-user', name: 'Synthetic Seller', isVerified: true },
+    views: 0,
+    interested: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const addToast = () => {};
+  const { default: MarketplacePage } = loadHook('src/app/marketplace/page.tsx', {
+    'framer-motion': { motion: { div: element('div') } },
+    'lucide-react': { Loader: element('span'), Plus: element('span'), Heart: element('span') },
+    '@/components/ui': { Container: element('div') },
+    '@/services/api/marketplace.service': {
+      marketplaceService: {
+        async getAllProducts() {
+          requests += 1;
+          if (requests === 1) throw new Error('Synthetic temporary outage');
+          return { data: [product], pagination: { page: 1, limit: 12, total: 1, pages: 1 } };
+        },
+      },
+    },
+    '@/contexts/ToastContext': { useToast: () => ({ addToast }) },
+    '@/contexts/AuthContext': { useAuth: () => ({ user: null }) },
+    'next/link': { __esModule: true, default: element('a') },
+    'next/image': { __esModule: true, default: element('img') },
+  });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(React.createElement(MarketplacePage)));
+    assert.match(container.textContent, /Synthetic temporary outage/);
+    const retry = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent.trim() === 'Retry'
+    );
+    assert.ok(retry, 'a visible Retry button is rendered for the failed request');
+    await act(async () => retry.click());
+    assert.equal(requests, 2);
+    assert.match(container.textContent, /Recovered synthetic product/);
+    assert.doesNotMatch(container.textContent, /Unable to load products|Loading products/);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test('marketplace renders user-supplied product text as text, not markup', () => {
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const payload = '<img src=x onerror="document.documentElement.dataset.xssProbe=1">';
+  const product = {
+    id: 'synthetic-xss-product',
+    title: payload,
+    description: 'Synthetic XSS rendering regression',
+    price: 10,
+    location: 'Synthetic Test City',
+    condition: 'good',
+    category: 'other',
+    images: [],
+    isAvailable: true,
+    views: 0,
+    interested: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const stateValues = [[product], false, null, 0, 1, 1, null, new Set(), { sort: 'newest' }];
+  const react = {
+    ...React,
+    useState: () => [stateValues.shift()],
+    useEffect() {},
+  };
+  const element =
+    (tag) =>
+    ({ children, initial, animate, variants, ...props }) =>
+      React.createElement(tag, props, children);
+  const { default: MarketplacePage } = loadHook('src/app/marketplace/page.tsx', {
+    react,
+    'framer-motion': { motion: { div: element('div') } },
+    'lucide-react': { Loader: element('span'), Plus: element('span'), Heart: element('span') },
+    '@/components/ui': { Container: element('div') },
+    '@/services/api/marketplace.service': { marketplaceService: {} },
+    '@/contexts/ToastContext': { useToast: () => ({ addToast() {} }) },
+    '@/contexts/AuthContext': { useAuth: () => ({ user: null }) },
+    'next/link': { __esModule: true, default: element('a') },
+    'next/image': { __esModule: true, default: element('img') },
+  });
+  const html = renderToStaticMarkup(React.createElement(MarketplacePage));
+
+  assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img[^>]+onerror=/i);
+  assert.equal(stateValues.length, 0);
+});
+
+test('single-image upload remains available to replace an existing image', () => {
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const element =
+    (tag) =>
+    ({ children, ...props }) =>
+      React.createElement(tag, props, children);
+  const { ImageUpload } = loadHook('src/components/ui/ImageUpload.tsx', {
+    'lucide-react': { X: element('span') },
+    '@/services/upload.service': { uploadService: {} },
+    '@/lib/image-url': { getStagedImageAssetId: () => null },
+    './SafeImage': { SafeImage: element('img') },
+  });
+  const rendered = new JSDOM(
+    renderToStaticMarkup(
+      React.createElement(ImageUpload, {
+        label: 'Profile picture',
+        purpose: 'avatar',
+        maxImages: 1,
+        value: ['https://images.example.edu/legacy-avatar.jpg'],
+        onChange() {},
+      })
+    )
+  );
+  const button = rendered.window.document.querySelector('button');
+  assert.ok(button);
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, 'Replace image');
 });
 
 test('saved-resource status follows the current resource and ignores stale responses', async () => {

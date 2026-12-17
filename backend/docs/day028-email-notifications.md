@@ -50,22 +50,22 @@ authenticated Socket.IO room. `notification:new`, `notification:read`,
 `notification:unread`, and `notification:count` are the notification events.
 The client reloads persisted data on connection and page refresh.
 
-## Candidate migration and main-database gate
+## Migration history and database gate
 
 Migration `20261206000000_notification_system` adds nullable notification
 idempotency/resource fields, a recipient/time index, and a per-user
-notification-preferences table with a cascading user foreign key. It is
-additive and does not change existing records. It has been applied and
-validated only on the existing `unissential_test_messaging_candidate`
-database. The approved `unissential_test` database remains at its original
-three migrations; the Day 027 messaging migration has not been installed
-there. Do not deploy either pending migration to the main database without
-explicit approval.
+notification-preferences table with a cascading user foreign key. The
+original Day 028 candidate-only status was historical. As verified during
+Day 030 remediation, the approved local database
+`unissential_test_day022_cdbe73959190_migration` has all six migrations,
+including messaging and notifications. This does not establish the state of
+any other database. Do not deploy migrations to another database without
+the owner's approval.
 
 Before an approved installation, stop application writers, verify the
 database identity, take a fresh custom-format `pg_dump`, verify the backup,
 and record current migration checksums. Apply only `prisma migrate deploy`;
-never reset or edit migration history. Verify both pending checksums, tables,
+never reset or edit migration history. Verify the applicable checksums, tables,
 indexes, foreign keys, and application health. To recover, stop writers,
 restore the verified backup to a separate database for inspection, and use
 the documented maintenance/restore procedure; do not try to reverse these
@@ -85,8 +85,10 @@ in a secret manager, never in source control. Configure SES event publishing
 for delivery, bounce, complaint, and delay signals before enabling production
 traffic.
 
-AWS's current SES pricing page lists outbound email at $0.10 per 1,000
-messages, plus data charges where applicable; confirm regional pricing before
+The historical $0.10 per 1,000 outbound messages is an a-la-carte rate, not
+the default for all accounts. AWS's pricing page lists Essentials at $0.16
+per 1,000 for the first 10 million monthly messages; attachment and other
+charges can apply. Confirm the account's plan and regional pricing before
 deployment. No AWS resources were created and no DNS records were changed.
 
 Official references:

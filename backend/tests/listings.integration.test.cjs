@@ -147,6 +147,14 @@ test('listing CRUD, discovery filters, pagination, ownership and current-user da
     assert.deepEqual(pageOne.body.pagination, { page: 1, limit: 1, total: 3, pages: 3 });
     assert.equal(pageOne.body.data[0].id, listingId);
     assert.equal(pageTwo.body.data[0].id, second.body.data.id);
+    const sqlInjection = await request(`/listings?search=${encodeURIComponent("' OR '1'='1' --")}`);
+    assert.equal(sqlInjection.status, 200);
+    assert.equal(sqlInjection.body.data.some((item) => item.id === listingId), false);
+    assert.equal(
+      (await request(`/listings/${listingId}/availability`, 'DELETE', cookies[0])).status,
+      404,
+      'unsupported methods must not mutate listing state'
+    );
     assert.equal(
       (await request(`/listings?search=${encodeURIComponent(marker)}&isAvailable=all`)).body.pagination.total,
       3

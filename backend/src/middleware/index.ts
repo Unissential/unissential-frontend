@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { randomUUID } from 'node:crypto';
 import { verifyToken } from '@/utils/auth';
 import { hashAuthToken } from '@/services/auth.service';
 import prisma from '@/config/database';
@@ -160,7 +161,7 @@ export function errorMiddleware(
   if (type === 'entity.too.large') {
     return res.status(413).json({ success: false, error: 'Request body too large' });
   }
-  logSafeError('request', err);
+  logSafeError('request', err, res.locals.requestId);
   return res.status(500).json({ success: false, error: 'Internal server error' });
 }
 
@@ -171,13 +172,26 @@ export function errorMiddleware(
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const start = Date.now();
   const method = req.method;
+  const requestId = randomUUID();
+  res.locals.requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
 
   // Log response when it finishes
   res.on('finish', () => {
     const duration = Date.now() - start;
     const status = res.statusCode;
     const route = typeof req.route?.path === 'string' ? req.route.path : '[unmatched]';
-    console.log(`[${new Date().toISOString()}] ${method} ${route} - ${status} (${duration}ms)`);
+    console.log(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: 'http_request',
+        requestId,
+        method,
+        route,
+        status,
+        durationMs: duration,
+      })
+    );
   });
 
   next();

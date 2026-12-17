@@ -108,13 +108,30 @@ test('database-backed authentication, verification, session security and throttl
     });
     assert.equal((await request('/auth/me', 'GET', undefined, `unissential_session=${unverifiedToken}`)).status, 401);
     assert.equal((await request('/auth/me')).status, 401);
-    const login = await request('/auth/login', 'POST', { email, password });
+    const fixedSessionId = randomBytes(32).toString('hex');
+    const fixedSessionToken = jwt.sign(
+      { userId: user.id, email, sessionId: fixedSessionId },
+      process.env.JWT_SECRET,
+      { algorithm: 'HS256', issuer: 'unissential-backend', subject: user.id, expiresIn: 60 },
+    );
+    const login = await request(
+      '/auth/login',
+      'POST',
+      { email, password },
+      `unissential_session=${fixedSessionToken}`,
+    );
     assert.equal(login.status, 200);
     assert.equal(login.body.data.user.isVerified, true);
     assert.equal('password' in login.body.data.user, false);
     assert.equal('token' in login.body.data, false);
     assert.match(login.cookie, /HttpOnly/);
     assert.match(login.cookie, /SameSite=Lax/i);
+    const issuedToken = login.cookie.split(';')[0].slice('unissential_session='.length);
+    const issuedClaims = jwt.verify(issuedToken, process.env.JWT_SECRET);
+    assert.notEqual(issuedClaims.sessionId, fixedSessionId, 'login must not adopt a caller-supplied session ID');
+    assert.ok(await prisma.authSession.findUnique({
+      where: { id: createHash('sha256').update(issuedClaims.sessionId).digest('hex') },
+    }));
     const cookie = login.cookie.split(';')[0];
     assert.equal((await request('/auth/me', 'GET', undefined, cookie)).body.data.id, user.id);
     assert.equal((await request('/auth/profile', 'PUT', { name: 'Updated Name' }, cookie, null)).status, 403);
