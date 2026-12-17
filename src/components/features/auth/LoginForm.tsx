@@ -99,6 +99,7 @@ export function LoginForm() {
     <AuthCard title="Welcome Back" description="Sign in to your Unissential account">
       {error && (
         <motion.div
+          role="alert"
           className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -142,7 +143,7 @@ export function LoginForm() {
               {...register('rememberMe')}
               id="rememberMe"
               type="checkbox"
-              className="w-5 h-5 rounded border-2 border-gray-200 text-indigo-600 focus:ring-2 focus:ring-indigo-500 transition-all"
+              className="w-5 h-5 rounded border-2 border-gray-500 text-indigo-600 focus:ring-2 focus:ring-indigo-500 transition-all"
               disabled={isLoading}
             />
             <span className="text-sm text-gray-700 group-hover:text-gray-900 transition-colors">
