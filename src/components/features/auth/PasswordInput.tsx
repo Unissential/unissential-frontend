@@ -18,6 +18,7 @@ interface PasswordInputProps extends InputHTMLAttributes<HTMLInputElement> {
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
   ({ label, error, showStrength = false, password, ...props }, ref) => {
     const [showPassword, setShowPassword] = useState(false);
+    const errorId = error && props.id ? `${props.id}-error` : undefined;
 
     // Calculate password strength
     const getPasswordStrength = (): {
@@ -69,13 +70,19 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
             ref={ref}
             type={showPassword ? 'text' : 'password'}
             {...props}
+            aria-invalid={error ? true : props['aria-invalid']}
+            aria-describedby={
+              errorId
+                ? [props['aria-describedby'], errorId].filter(Boolean).join(' ')
+                : props['aria-describedby']
+            }
             className={`
               w-full px-4 py-3 pr-12 rounded-lg
-              border-2 border-gray-200 bg-white
-              text-gray-900 placeholder-gray-400
+              border-2 border-gray-500 bg-white
+              text-gray-900 placeholder-gray-500
               transition-all duration-200
-              focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100
-              hover:border-gray-300
+              focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500
+              hover:border-gray-600
               disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed
               ${error ? 'border-red-500 focus:border-red-500 focus:ring-red-100' : ''}
             `}
@@ -87,7 +94,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
             aria-label={`${showPassword ? 'Hide' : 'Show'} ${label}`}
             aria-controls={props.id}
             aria-pressed={showPassword}
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 rounded"
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 rounded"
           >
             {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
           </button>
@@ -122,7 +129,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
                 >
                   {password.length >= 8 && '✓'}
                 </div>
-                <span className={password.length >= 8 ? 'text-gray-700' : 'text-gray-400'}>
+                <span className={password.length >= 8 ? 'text-gray-700' : 'text-gray-600'}>
                   At least 8 characters
                 </span>
               </div>
@@ -135,7 +142,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
                 >
                   {/[A-Z]/.test(password) && '✓'}
                 </div>
-                <span className={/[A-Z]/.test(password) ? 'text-gray-700' : 'text-gray-400'}>
+                <span className={/[A-Z]/.test(password) ? 'text-gray-700' : 'text-gray-600'}>
                   One uppercase letter
                 </span>
               </div>
@@ -148,7 +155,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
                 >
                   {/[0-9]/.test(password) && '✓'}
                 </div>
-                <span className={/[0-9]/.test(password) ? 'text-gray-700' : 'text-gray-400'}>
+                <span className={/[0-9]/.test(password) ? 'text-gray-700' : 'text-gray-600'}>
                   One number
                 </span>
               </div>
@@ -159,7 +166,9 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
         {/* Error message */}
         {error && (
           <motion.p
-            className="text-red-500 text-sm font-medium mt-2 flex items-center gap-1"
+            id={errorId}
+            role="alert"
+            className="text-red-600 text-sm font-medium mt-2 flex items-center gap-1"
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}

@@ -73,6 +73,7 @@ export function SignupForm() {
     <AuthCard title="Create Account" description="Join our exclusive student housing community">
       {error && (
         <motion.div
+          role="alert"
           className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -138,7 +139,9 @@ export function SignupForm() {
             {...register('termsAccepted')}
             id="terms"
             type="checkbox"
-            className="mt-1 w-5 h-5 rounded border-2 border-gray-200 text-indigo-600 focus:ring-2 focus:ring-indigo-500 cursor-pointer transition-all"
+            aria-invalid={errors.termsAccepted ? true : undefined}
+            aria-describedby={errors.termsAccepted ? 'terms-error' : undefined}
+            className="mt-1 w-5 h-5 rounded border-2 border-gray-500 text-indigo-600 focus:ring-2 focus:ring-indigo-500 cursor-pointer transition-all"
             disabled={isLoading}
           />
           <label htmlFor="terms" className="text-sm text-gray-700 leading-relaxed cursor-pointer">
@@ -155,7 +158,9 @@ export function SignupForm() {
 
         {errors.termsAccepted && (
           <motion.p
-            className="text-red-500 text-sm font-medium flex items-center gap-1 -mt-4"
+            id="terms-error"
+            role="alert"
+            className="text-red-600 text-sm font-medium flex items-center gap-1 -mt-4"
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}

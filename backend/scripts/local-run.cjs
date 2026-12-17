@@ -51,10 +51,10 @@ function localEnvironment(parent, platform = process.platform, action = process.
 function command(action, args) {
   if (action === 'dev' && args.length === 0) {
     return [
-      require.resolve('ts-node-dev/lib/bin.js'),
-      '--respawn',
-      '--transpile-only',
-      '--require',
+      require.resolve('tsx/cli'),
+      'watch',
+      '--clear-screen=false',
+      '--import',
       'tsconfig-paths/register',
       'src/server.ts',
     ];

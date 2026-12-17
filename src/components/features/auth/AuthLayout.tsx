@@ -16,7 +16,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
     <div className="flex min-h-screen bg-white">
       {/* Left side - Branding */}
       <motion.div
-        className="hidden lg:flex lg:w-1/2 flex-col items-center justify-center bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 p-12 relative overflow-hidden"
+        className="hidden lg:flex lg:w-1/2 flex-col items-center justify-center bg-gradient-to-br from-blue-700 via-purple-700 to-indigo-800 p-12 relative overflow-hidden"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5 }}
@@ -45,7 +45,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           </h1>
 
           {/* Description */}
-          <p className="text-lg text-white/80 mb-12">
+          <p className="text-lg text-white mb-12">
             Find housing, connect with roommates, and discover student essentials all in one place.
           </p>
 
@@ -76,7 +76,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             ].map((benefit, i) => (
               <motion.div
                 key={benefit}
-                className="flex items-center gap-3 text-white/90"
+                className="flex items-center gap-3 text-white"
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.5, delay: 0.2 + i * 0.1 }}

@@ -75,11 +75,11 @@ test('missing configuration and unsupported commands fail explicitly', () => {
 test('backend and Prisma commands use the intended executable arguments', () => {
   assert.deepEqual(command('start', []), ['dist/server.js']);
   const dev = command('dev', []);
-  assert.match(dev[0], /ts-node-dev/);
+  assert.match(dev[0], /tsx[\\/]dist[\\/]cli\.mjs$/);
   assert.deepEqual(dev.slice(1), [
-    '--respawn',
-    '--transpile-only',
-    '--require',
+    'watch',
+    '--clear-screen=false',
+    '--import',
     'tsconfig-paths/register',
     'src/server.ts',
   ]);

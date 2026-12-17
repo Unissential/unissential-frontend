@@ -15,6 +15,8 @@ interface AuthInputProps extends InputHTMLAttributes<HTMLInputElement> {
  */
 export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(
   ({ label, error, icon, className = '', ...props }, ref) => {
+    const errorId = error && props.id ? `${props.id}-error` : undefined;
+
     return (
       <motion.div
         className="mb-5"
@@ -28,19 +30,25 @@ export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(
 
         <div className="relative">
           {icon && (
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">{icon}</div>
+            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">{icon}</div>
           )}
 
           <input
             ref={ref}
             {...props}
+            aria-invalid={error ? true : props['aria-invalid']}
+            aria-describedby={
+              errorId
+                ? [props['aria-describedby'], errorId].filter(Boolean).join(' ')
+                : props['aria-describedby']
+            }
             className={`
               w-full px-4 py-3 ${icon ? 'pl-11' : ''} rounded-lg
-              border-2 border-gray-200 bg-white
-              text-gray-900 placeholder-gray-400
+              border-2 border-gray-500 bg-white
+              text-gray-900 placeholder-gray-500
               transition-all duration-200
-              focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100
-              hover:border-gray-300
+              focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500
+              hover:border-gray-600
               disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed
               ${error ? 'border-red-500 focus:border-red-500 focus:ring-red-100' : ''}
               ${className}
@@ -51,7 +59,9 @@ export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(
         {/* Error message */}
         {error && (
           <motion.p
-            className="text-red-500 text-sm font-medium mt-2 flex items-center gap-1"
+            id={errorId}
+            role="alert"
+            className="text-red-600 text-sm font-medium mt-2 flex items-center gap-1"
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
