@@ -113,6 +113,9 @@ test('marketplace CRUD, pagination, privacy and saved products enforce ownership
     assert.deepEqual(firstPage.body.pagination, { page: 1, limit: 1, total: 2, pages: 2 });
     assert.equal(firstPage.body.data[0].id, productId);
     assert.equal(secondPage.body.data[0].id, second.body.data.id);
+    const sqlInjection = await request(`?search=${encodeURIComponent("' OR '1'='1' --")}`);
+    assert.equal(sqlInjection.status, 200);
+    assert.equal(sqlInjection.body.data.some((product) => product.id === productId), false);
     const detail = await request(`/${productId}`);
     assert.equal(detail.status, 200);
     assert.equal(detail.body.data.id, productId);

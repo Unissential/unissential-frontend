@@ -84,10 +84,14 @@ export function ImageUpload({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          disabled={isUploading || value.length >= maxImages}
+          disabled={isUploading || (maxImages > 1 && value.length >= maxImages)}
           className="min-h-10 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isUploading ? 'Uploading...' : `Add images (${value.length}/${maxImages})`}
+          {isUploading
+            ? 'Uploading...'
+            : maxImages === 1 && value.length > 0
+              ? 'Replace image'
+              : `Add images (${value.length}/${maxImages})`}
         </button>
         <input
           ref={inputRef}

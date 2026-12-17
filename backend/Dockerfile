@@ -17,7 +17,7 @@ FROM node:24-alpine AS runner
 WORKDIR /app
 
 # Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init curl openssl
+RUN apk add --no-cache dumb-init curl openssl ca-certificates
 
 # Create non-root user for security
 RUN addgroup --gid 1001 --system nodejs

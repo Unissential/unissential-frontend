@@ -13,8 +13,10 @@ Compose with `docker compose --env-file .env up`. The tracked
 volumes require a database role password change; changing the environment file
 alone does not rotate an initialized database.
 
-Production requires a PostgreSQL connection URL with credentials and a
-non-placeholder JWT secret of at least 32 characters. Generate a unique,
+Production requires a PostgreSQL connection URL with credentials,
+`sslmode=require` and `sslaccept=strict`, and a non-placeholder JWT secret of
+at least 32 characters. Configure a trusted database CA when required by the
+provider and verify the actual TLS connection before deployment. Generate a unique,
 cryptographically random signing key; length validation alone cannot prove
 randomness. Do not put backend secrets in `NEXT_PUBLIC_*` variables or build
 arguments. For a future AWS deployment, inject values from AWS Secrets Manager

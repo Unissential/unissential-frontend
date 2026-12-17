@@ -60,6 +60,7 @@ export default function MarketplacePage() {
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [savedStatus, setSavedStatus] = useState<{
@@ -112,7 +113,7 @@ export default function MarketplacePage() {
     return () => {
       active = false;
     };
-  }, [filters, currentPage, addToast]);
+  }, [filters, currentPage, retryCount, addToast]);
 
   useEffect(() => {
     let active = true;
@@ -194,7 +195,7 @@ export default function MarketplacePage() {
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between gap-4"
+          className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"
         >
           <div className="space-y-2">
             <h1 className="text-4xl font-bold text-gray-900">Student Marketplace</h1>
@@ -219,8 +220,14 @@ export default function MarketplacePage() {
         >
           {/* Search */}
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">Search</label>
+            <label
+              htmlFor="marketplace-search"
+              className="block text-sm font-semibold text-gray-900 mb-2"
+            >
+              Search
+            </label>
             <input
+              id="marketplace-search"
               type="text"
               placeholder="Search for items..."
               value={filters.search || ''}
@@ -233,8 +240,14 @@ export default function MarketplacePage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
             {/* Category */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Category</label>
+              <label
+                htmlFor="marketplace-category"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Category
+              </label>
               <select
+                id="marketplace-category"
                 value={filters.category || ''}
                 onChange={(e) => handleFilterChange('category', e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -250,8 +263,14 @@ export default function MarketplacePage() {
 
             {/* Condition */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Condition</label>
+              <label
+                htmlFor="marketplace-condition"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Condition
+              </label>
               <select
+                id="marketplace-condition"
                 value={filters.condition || ''}
                 onChange={(e) => handleFilterChange('condition', e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -268,8 +287,14 @@ export default function MarketplacePage() {
 
             {/* Delivery Type */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Delivery</label>
+              <label
+                htmlFor="marketplace-delivery"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Delivery
+              </label>
               <select
+                id="marketplace-delivery"
                 value={filters.deliveryType || ''}
                 onChange={(e) => handleFilterChange('deliveryType', e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -285,8 +310,14 @@ export default function MarketplacePage() {
 
             {/* Sort */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Sort By</label>
+              <label
+                htmlFor="marketplace-sort"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Sort By
+              </label>
               <select
+                id="marketplace-sort"
                 value={filters.sort || 'newest'}
                 onChange={(e) => handleFilterChange('sort', e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -301,10 +332,16 @@ export default function MarketplacePage() {
 
             {/* Min Price */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Min Price</label>
+              <label
+                htmlFor="marketplace-min-price"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Min Price
+              </label>
               <div className="relative">
                 <span className="absolute left-4 top-2 text-gray-600">$</span>
                 <input
+                  id="marketplace-min-price"
                   type="number"
                   min="0"
                   value={filters.minPrice || ''}
@@ -322,10 +359,16 @@ export default function MarketplacePage() {
 
             {/* Max Price */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Max Price</label>
+              <label
+                htmlFor="marketplace-max-price"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Max Price
+              </label>
               <div className="relative">
                 <span className="absolute left-4 top-2 text-gray-600">$</span>
                 <input
+                  id="marketplace-max-price"
                   type="number"
                   min="0"
                   value={filters.maxPrice || ''}
@@ -343,8 +386,14 @@ export default function MarketplacePage() {
 
             {/* Location */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">Location</label>
+              <label
+                htmlFor="marketplace-location"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                Location
+              </label>
               <input
+                id="marketplace-location"
                 type="text"
                 placeholder="City or area..."
                 value={filters.location || ''}
@@ -355,8 +404,14 @@ export default function MarketplacePage() {
 
             {/* University */}
             <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">University</label>
+              <label
+                htmlFor="marketplace-university"
+                className="block text-sm font-semibold text-gray-900 mb-2"
+              >
+                University
+              </label>
               <input
+                id="marketplace-university"
                 type="text"
                 placeholder="University..."
                 value={filters.university || ''}
@@ -374,6 +429,18 @@ export default function MarketplacePage() {
               <Loader className="w-8 h-8 animate-spin text-indigo-600 mx-auto mb-4" />
               <p className="text-gray-600">Loading products...</p>
             </div>
+          </div>
+        ) : loadError ? (
+          <div className="text-center py-12" role="alert">
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Unable to load products</h3>
+            <p className="text-gray-600">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
+            >
+              Retry
+            </button>
           </div>
         ) : products.length > 0 ? (
           <>
@@ -422,7 +489,7 @@ export default function MarketplacePage() {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                        <span className="text-gray-400">No image</span>
+                        <span className="text-gray-600">No image</span>
                       </div>
                     )}
                   </div>
@@ -483,10 +550,8 @@ export default function MarketplacePage() {
           </>
         ) : (
           <div className="text-center py-12 bg-gray-50 rounded-xl border border-gray-200">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
-              {loadError ? 'Unable to load products' : 'No products found'}
-            </h3>
-            <p className="text-gray-600">{loadError || 'Try adjusting your filters'}</p>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">No products found</h3>
+            <p className="text-gray-600">Try adjusting your filters</p>
           </div>
         )}
       </motion.div>

@@ -16,7 +16,7 @@ export default function LandingPage() {
       <section className="relative px-4 py-16 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-4xl text-center">
           <div className="mb-10 inline-flex items-center gap-2 rounded-full bg-secondary-50 px-4 py-2">
-            <span className="text-sm font-medium text-secondary-600">
+            <span className="text-sm font-medium text-secondary-800">
               ✨ Simplifying Student Living
             </span>
           </div>
@@ -177,7 +177,7 @@ export default function LandingPage() {
               />
               <button
                 onClick={handleSignup}
-                className="rounded-lg bg-secondary-500 px-10 py-3 font-semibold text-white hover:bg-secondary-600 transition-colors whitespace-nowrap"
+                className="rounded-lg bg-secondary-800 px-10 py-3 font-semibold text-white hover:bg-secondary-900 transition-colors whitespace-nowrap"
               >
                 Get Started
               </button>

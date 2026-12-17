@@ -7,6 +7,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { authService } from '@/services/api/auth.service';
 import { notificationService } from '@/services/api/notification.service';
+import { getStagedImageAssetId } from '@/lib/image-url';
+import { uploadService } from '@/services/upload.service';
 import { NotificationPreferencesDTO } from '@/types/api';
 import { ImageUpload } from '@/components/ui';
 
@@ -45,6 +47,7 @@ export default function SettingsPage() {
     bio: '',
     profilePicture: '',
   });
+  const [persistedProfilePicture, setPersistedProfilePicture] = useState('');
   const [profileUser, setProfileUser] = useState<typeof user>(null);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -62,6 +65,7 @@ export default function SettingsPage() {
       bio: user.bio || '',
       profilePicture: user.profilePicture || '',
     });
+    setPersistedProfilePicture(user.profilePicture || '');
   }
 
   const loadNotificationPreferences = async () => {
@@ -117,6 +121,35 @@ export default function SettingsPage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleCancel = async () => {
+    const stagedImageId = getStagedImageAssetId(
+      profileData.profilePicture,
+      persistedProfilePicture ? [persistedProfilePicture] : []
+    );
+    if (stagedImageId) {
+      try {
+        await uploadService.deleteFile(stagedImageId);
+      } catch (error) {
+        addToast(
+          error instanceof Error ? error.message : 'Failed to remove the uploaded image',
+          'error'
+        );
+        return;
+      }
+    }
+
+    if (user) {
+      setProfileData({
+        name: user.name,
+        email: user.email,
+        university: user.university,
+        bio: user.bio || '',
+        profilePicture: user.profilePicture || '',
+      });
+    }
+    setIsEditing(false);
   };
 
   const handleSavePreferences = async () => {
@@ -337,7 +370,7 @@ export default function SettingsPage() {
               label="Profile picture"
               purpose="avatar"
               maxImages={1}
-              persistedImages={profileData.profilePicture ? [profileData.profilePicture] : []}
+              persistedImages={persistedProfilePicture ? [persistedProfilePicture] : []}
               value={profileData.profilePicture ? [profileData.profilePicture] : []}
               onChange={(images) =>
                 setProfileData((current) => ({
@@ -401,7 +434,7 @@ export default function SettingsPage() {
               </motion.button>
               <motion.button
                 whileHover={{ scale: 1.05 }}
-                onClick={() => setIsEditing(false)}
+                onClick={() => void handleCancel()}
                 className="px-6 py-2.5 border border-neutral-300 text-neutral-700 font-semibold rounded-lg hover:bg-neutral-50 transition-all"
               >
                 Cancel

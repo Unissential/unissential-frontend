@@ -15,12 +15,20 @@ const expectedErrors: Record<string, number> = {
   'Image resource is unavailable': 400,
 };
 
-export function logSafeError(operation: string, error: unknown): void {
+export function logSafeError(operation: string, error: unknown, requestId?: string): void {
   const code =
     error instanceof Prisma.PrismaClientKnownRequestError && /^P\d{4}$/.test(error.code)
       ? error.code
       : undefined;
-  console.error('Operation failed', { operation, ...(code ? { code } : {}) });
+  console.error(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: 'operation_failed',
+      operation,
+      ...(requestId ? { requestId } : {}),
+      ...(code ? { code } : {}),
+    })
+  );
 }
 
 export function respondToServiceError(res: Response, error: unknown, operation: string): void {

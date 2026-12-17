@@ -363,7 +363,7 @@ export default function NotificationsPage() {
                       </h2>
                       {!notification.isRead && (
                         <span
-                          aria-label="Unread"
+                          aria-hidden="true"
                           className="mt-2 h-2 w-2 flex-shrink-0 rounded-full bg-primary-600"
                         />
                       )}
@@ -371,7 +371,7 @@ export default function NotificationsPage() {
                     <p className="mt-1 break-words text-sm text-neutral-600">
                       {notification.message}
                     </p>
-                    <p className="mt-2 text-xs text-neutral-500">
+                    <p className="mt-2 text-xs text-neutral-600">
                       {getTimeAgo(notification.createdAt)}
                     </p>
                     {notification.href && (

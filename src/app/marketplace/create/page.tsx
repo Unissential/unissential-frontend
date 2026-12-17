@@ -453,7 +453,7 @@ function CreateProductContent() {
                 placeholder="Image URL (e.g., https://example.com/image.jpg)"
                 value={imageInput}
                 onChange={(e) => setImageInput(e.target.value)}
-                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="min-w-0 flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               <button
                 type="button"
