@@ -36,7 +36,7 @@ export const PropertyLocationSection: React.FC<PropertyLocationSectionProps> = (
           <div className="text-center space-y-2">
             <MapPin size={48} className="mx-auto text-primary-600 opacity-50" />
             <p className="text-neutral-600 font-medium">Map integration coming soon</p>
-            <p className="text-sm text-neutral-500">
+            <p className="text-sm text-neutral-600">
               Coordinates: {location.latitude ?? 'Not specified'},{' '}
               {location.longitude ?? 'Not specified'}
             </p>

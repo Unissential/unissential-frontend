@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Loader, Plus, Heart } from 'lucide-react';
 import { Container } from '@/components/ui';
@@ -61,6 +61,9 @@ export default function MarketplacePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const retryFocusPending = useRef(false);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
+  const resultsRegionRef = useRef<HTMLDivElement>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [savedStatus, setSavedStatus] = useState<{
@@ -114,6 +117,14 @@ export default function MarketplacePage() {
       active = false;
     };
   }, [filters, currentPage, retryCount, addToast]);
+
+  useEffect(() => {
+    if (!retryFocusPending.current || isLoading) return;
+
+    const focusTarget = loadError ? retryButtonRef.current : resultsRegionRef.current;
+    focusTarget?.focus();
+    retryFocusPending.current = false;
+  }, [isLoading, loadError, products]);
 
   useEffect(() => {
     let active = true;
@@ -422,6 +433,16 @@ export default function MarketplacePage() {
           </div>
         </motion.div>
 
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {isLoading
+            ? 'Loading products...'
+            : loadError
+              ? ''
+              : products.length > 0
+                ? `${products.length} ${products.length === 1 ? 'product' : 'products'} loaded.`
+                : 'No products found.'}
+        </p>
+
         {/* Products Grid */}
         {isLoading ? (
           <div className="flex items-center justify-center min-h-96">
@@ -435,8 +456,12 @@ export default function MarketplacePage() {
             <h3 className="text-lg font-semibold text-gray-900 mb-2">Unable to load products</h3>
             <p className="text-gray-600">{loadError}</p>
             <button
+              ref={retryButtonRef}
               type="button"
-              onClick={() => setRetryCount((count) => count + 1)}
+              onClick={() => {
+                retryFocusPending.current = true;
+                setRetryCount((count) => count + 1);
+              }}
               className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
             >
               Retry
@@ -448,6 +473,10 @@ export default function MarketplacePage() {
               variants={container}
               initial="hidden"
               animate="show"
+              ref={resultsRegionRef}
+              role="region"
+              aria-label="Marketplace products"
+              tabIndex={-1}
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
             >
               {products.map((product) => (
@@ -549,7 +578,13 @@ export default function MarketplacePage() {
             )}
           </>
         ) : (
-          <div className="text-center py-12 bg-gray-50 rounded-xl border border-gray-200">
+          <div
+            ref={resultsRegionRef}
+            role="region"
+            aria-label="Marketplace products"
+            tabIndex={-1}
+            className="text-center py-12 bg-gray-50 rounded-xl border border-gray-200"
+          >
             <h3 className="text-lg font-semibold text-gray-900 mb-2">No products found</h3>
             <p className="text-gray-600">Try adjusting your filters</p>
           </div>

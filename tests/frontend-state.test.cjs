@@ -173,6 +173,7 @@ test('marketplace retries a failed request and renders recovered products', asyn
     ({ children, initial, animate, variants, transition, whileHover, ...props }) =>
       React.createElement(tag, props, children);
   let requests = 0;
+  let resolveRetry;
   const product = {
     id: 'synthetic-recovered-product',
     title: 'Recovered synthetic product',
@@ -199,7 +200,9 @@ test('marketplace retries a failed request and renders recovered products', asyn
         async getAllProducts() {
           requests += 1;
           if (requests === 1) throw new Error('Synthetic temporary outage');
-          return { data: [product], pagination: { page: 1, limit: 12, total: 1, pages: 1 } };
+          return new Promise((resolve) => {
+            resolveRetry = resolve;
+          });
         },
       },
     },
@@ -214,14 +217,33 @@ test('marketplace retries a failed request and renders recovered products', asyn
   try {
     await act(async () => root.render(React.createElement(MarketplacePage)));
     assert.match(container.textContent, /Synthetic temporary outage/);
+    assert.ok(container.querySelector('[role="alert"]'));
     const retry = [...container.querySelectorAll('button')].find(
       (button) => button.textContent.trim() === 'Retry'
     );
     assert.ok(retry, 'a visible Retry button is rendered for the failed request');
     await act(async () => retry.click());
     assert.equal(requests, 2);
+    assert.equal(
+      container.querySelector('[role="status"]').textContent.trim(),
+      'Loading products...'
+    );
+    await act(async () =>
+      resolveRetry({
+        data: [product],
+        pagination: { page: 1, limit: 12, total: 1, pages: 1 },
+      })
+    );
     assert.match(container.textContent, /Recovered synthetic product/);
-    assert.doesNotMatch(container.textContent, /Unable to load products|Loading products/);
+    assert.equal(
+      container.querySelector('[role="status"]').textContent.trim(),
+      '1 product loaded.'
+    );
+    const resultsRegion = container.querySelector(
+      '[role="region"][aria-label="Marketplace products"]'
+    );
+    assert.ok(resultsRegion);
+    assert.equal(document.activeElement, resultsRegion);
   } finally {
     await act(async () => root.unmount());
     container.remove();

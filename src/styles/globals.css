@@ -71,6 +71,11 @@
   @apply antialiased;
 }
 
+input::placeholder,
+textarea::placeholder {
+  @apply text-gray-500 opacity-100;
+}
+
 html {
   @apply scroll-smooth;
 }

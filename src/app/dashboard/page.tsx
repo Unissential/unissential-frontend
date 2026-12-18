@@ -145,7 +145,7 @@ function DashboardContent() {
         </Link>
         <Link
           href="/marketplace/create"
-          className="group rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 p-6 text-white shadow-lg transition hover:scale-[1.02] hover:shadow-xl"
+          className="group rounded-xl bg-gradient-to-br from-amber-800 to-orange-800 p-6 text-white shadow-lg transition hover:scale-[1.02] hover:shadow-xl"
         >
           <h2 className="mb-2 text-lg font-semibold">Sell an Item</h2>
           <p className="mb-4 text-sm text-orange-100">List and manage your marketplace products.</p>
@@ -161,7 +161,7 @@ function DashboardContent() {
           <h2 className="mb-2 text-lg font-semibold">
             {summary.roommateProfile ? 'Manage Roommate Profile' : 'Create Roommate Profile'}
           </h2>
-          <p className="mb-4 text-sm text-indigo-100">
+          <p className="mb-4 text-sm text-white">
             {summary.roommateProfile
               ? 'Review, edit, or remove your discovery profile.'
               : 'Share your preferences with other students.'}
