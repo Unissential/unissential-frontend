@@ -4,17 +4,28 @@ frontend:
   phases:
     preBuild:
       commands:
-        - echo "Installing dependencies with npm ci..."
-        - npm ci --legacy-peer-deps --include=dev
+        - nvm install
+        - nvm use
+        - test "$(node --version)" = "v$(cat .nvmrc)"
+        - node --version
+        - npm --version
+        - 'if [ -z "${NEXT_PUBLIC_API_URL:-}" ]; then echo "NEXT_PUBLIC_API_URL is required" >&2; exit 1; fi'
+        - 'if [ -z "${NEXT_PUBLIC_APP_URL:-}" ]; then echo "NEXT_PUBLIC_APP_URL is required" >&2; exit 1; fi'
+        - npm ci --include=dev
         - echo "Running TypeScript type check..."
         - npx --no-install tsc --noEmit
         - echo "Running ESLint..."
-        - npm run lint || true
+        - npm run lint
     build:
       commands:
         - echo "Building Next.js application for production..."
         - npm run build
         - echo "Build completed successfully!"
+    postBuild:
+      commands:
+        - test -s .next/BUILD_ID
+        - test -d .next/server
+        - test -f .next/standalone/server.js
   artifacts:
     baseDirectory: .next
     files:
@@ -28,9 +39,5 @@ frontend:
 
 env:
   variables:
-    # Enable Next.js build optimization
     NEXT_TELEMETRY_DISABLED: '1'
     NODE_ENV: 'production'
-
-# AWS Amplify handles Next.js routing automatically
-# No custom rules needed for App Router

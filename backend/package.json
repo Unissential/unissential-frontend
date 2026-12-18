@@ -14,6 +14,7 @@
     "test:listings": "npm run build && node --test tests/listings.integration.test.cjs",
     "test:auth": "npm run build && node --test tests/auth.integration.test.cjs",
     "test:email": "npm run build && node --test tests/verification-email.test.cjs",
+    "test:runtime-secrets": "node --test tests/runtime-secrets.test.cjs",
     "test:roommates": "npm run build && node --test tests/roommates.integration.test.cjs",
     "test:saved-resources": "npm run build && node --test tests/saved-resources.integration.test.cjs",
     "test:dashboard": "npm run build && node --test tests/dashboard.integration.test.cjs",
@@ -37,6 +38,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1186.0",
+    "@aws-sdk/client-sesv2": "3.1186.0",
     "@prisma/client": "^5.8.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",

@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
 
 require('../dist/register-paths');
 const {
@@ -27,7 +28,9 @@ test('local email transport writes a branded verification message to the private
     await sendVerificationEmail('student@example.edu', '<synthetic&token>');
     const [file] = await fs.readdir(outbox);
     const message = JSON.parse(await fs.readFile(path.join(outbox, file), 'utf8'));
-    const verificationUrl = new URL(message.text.split('\n')[2].replace('Verify your email address: ', ''));
+    const verificationUrl = new URL(
+      message.text.split('\n')[2].replace('Verify your email address: ', '')
+    );
 
     assert.equal(message.to, 'student@example.edu');
     assert.equal(message.subject, 'Verify your Unissential account');
@@ -68,9 +71,54 @@ test('production rejects local outbox transport and validates SMTP configuration
     process.env.SMTP_PASSWORD = 'synthetic-password';
     await assert.doesNotReject(assertEmailTransport());
 
+    process.env.EMAIL_TRANSPORT = 'ses';
+    process.env.AWS_REGION = 'us-east-2';
+    process.env.EMAIL_FROM = 'no-reply@example.edu';
+    process.env.SES_CONFIGURATION_SET = 'unissential-prod';
+    await assert.doesNotReject(assertEmailTransport());
+    delete process.env.AWS_REGION;
+    await assert.rejects(
+      assertEmailTransport(),
+      /SES email configuration is incomplete or invalid/
+    );
+
     delete process.env.SMTP_PASSWORD;
+    process.env.EMAIL_TRANSPORT = 'smtp';
     await assert.rejects(assertEmailTransport(), /incomplete or invalid/);
   } finally {
+    for (const key of Object.keys(process.env)) {
+      if (!(key in previous)) delete process.env[key];
+    }
+    Object.assign(process.env, previous);
+  }
+});
+
+test('SES transport sends a verification email through the configured AWS identity', async () => {
+  const previous = { ...process.env };
+  const originalSend = SESv2Client.prototype.send;
+  let command;
+  process.env.NODE_ENV = 'production';
+  process.env.EMAIL_TRANSPORT = 'ses';
+  process.env.AWS_REGION = 'us-east-2';
+  process.env.EMAIL_FROM = 'no-reply@example.edu';
+  process.env.SES_CONFIGURATION_SET = 'unissential-prod';
+  process.env.CLIENT_URL = 'https://unissential.example';
+  SESv2Client.prototype.send = async function (request) {
+    command = request;
+    return {};
+  };
+
+  try {
+    await sendVerificationEmail('student@example.edu', 'synthetic-token');
+    assert.ok(command instanceof SendEmailCommand);
+    assert.equal(command.input.FromEmailAddress, 'no-reply@example.edu');
+    assert.equal(command.input.ConfigurationSetName, 'unissential-prod');
+    assert.deepEqual(command.input.Destination.ToAddresses, ['student@example.edu']);
+    assert.equal(command.input.Content.Simple.Subject.Data, 'Verify your Unissential account');
+    assert.match(command.input.Content.Simple.Body.Text.Data, /synthetic-token/);
+    assert.match(command.input.Content.Simple.Body.Html.Data, /Verify email/);
+  } finally {
+    SESv2Client.prototype.send = originalSend;
     for (const key of Object.keys(process.env)) {
       if (!(key in previous)) delete process.env[key];
     }
