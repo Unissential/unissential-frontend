@@ -163,7 +163,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-2xl">
           <div className="rounded-3xl bg-gradient-to-r from-primary-600 to-purple-600 p-16 text-center text-white">
             <h2 className="mb-6 text-4xl font-bold">Ready to simplify your student living?</h2>
-            <p className="mb-12 text-lg opacity-90">
+            <p className="mb-12 text-lg text-white">
               Join thousands of students already using Unissential
             </p>
 
@@ -173,7 +173,7 @@ export default function LandingPage() {
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="rounded-lg bg-white/20 px-5 py-3 text-white placeholder:text-white/60 outline-none focus:bg-white/30 transition-colors"
+                className="rounded-lg bg-black/20 px-5 py-3 text-white placeholder:text-white outline-none focus:bg-black/30 transition-colors"
               />
               <button
                 onClick={handleSignup}

@@ -19,7 +19,7 @@ export const PremiumInput = React.forwardRef<HTMLInputElement, PremiumInputProps
             className={cn(
               'w-full rounded-xl border-2 border-neutral-200 bg-white',
               'px-4 py-3 text-base font-medium',
-              'placeholder:text-neutral-400',
+              'placeholder:text-neutral-500',
               'transition-smooth focus-ring',
               'disabled:opacity-50 disabled:cursor-not-allowed',
               icon && 'pl-12',
