@@ -1,0 +1,12 @@
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	handle /healthz {
+		rewrite * /api/ready
+		reverse_proxy backend:5000
+	}
+
+	handle {
+		reverse_proxy backend:5000
+	}
+}

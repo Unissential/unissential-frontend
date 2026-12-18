@@ -1,0 +1,733 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Single-AZ Unissential production baseline with private PostgreSQL storage, S3, SES, and SSM-only management.
+
+Parameters:
+  ApiDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9][a-z0-9.-]*[a-z0-9]$'
+    Description: Public API hostname routed to the instance Elastic IP.
+  FrontendOrigin:
+    Type: String
+    AllowedPattern: '^https://[a-z0-9][a-z0-9.-]*$'
+    Description: Exact HTTPS origin of the Amplify frontend.
+  EmailIdentityDomain:
+    Type: String
+    AllowedPattern: '^[a-z0-9][a-z0-9.-]*[a-z0-9]$'
+    Description: SES domain identity; publish the output DKIM CNAMEs before sending mail.
+  EmailFromAddress:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+$"
+    Description: Verified SES sender address on EmailIdentityDomain.
+  GitHubRepository:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    Description: GitHub owner/repository allowed to deploy from the protected production environment.
+  GitHubOidcProviderArn:
+    Type: String
+    AllowedPattern: "^arn:aws:iam::[0-9]{12}:oidc-provider/token\\.actions\\.githubusercontent\\.com$"
+    Description: Existing GitHub Actions OIDC provider ARN in this AWS account.
+  AlarmNotificationTopicArn:
+    Type: String
+    AllowedPattern: '^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$'
+    Description: Existing same-region SNS topic with at least one confirmed alarm recipient subscription.
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues:
+      - t3.medium
+    Description: x86_64 4-GiB instance to match the verified amd64 application images.
+  InstanceAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 x86_64 AMI from the AWS public SSM parameter.
+  RootVolumeGiB:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 100
+  DatabaseVolumeGiB:
+    Type: Number
+    Default: 30
+    MinValue: 20
+    MaxValue: 500
+  BackupRetentionDays:
+    Type: Number
+    Default: 35
+    MinValue: 35
+    MaxValue: 180
+    Description: S3 Object Lock retention for off-instance backups.
+  VpcCidr:
+    Type: String
+    Default: 10.77.0.0/16
+  PublicSubnetCidr:
+    Type: String
+    Default: 10.77.0.0/24
+
+Resources:
+  ApplicationVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-vpc'
+        - Key: Application
+          Value: Unissential
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-igw'
+
+  VpcInternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      InternetGatewayId: !Ref InternetGateway
+      VpcId: !Ref ApplicationVpc
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref ApplicationVpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Ref PublicSubnetCidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-public'
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref ApplicationVpc
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: VpcInternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref PublicSubnet
+
+  ApplicationSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Public HTTPS reverse proxy only; no SSH, database, or application port ingress.
+      VpcId: !Ref ApplicationVpc
+      SecurityGroupIngress:
+        - Description: ACME HTTP challenge and HTTP-to-HTTPS redirect.
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS and secure WebSocket traffic.
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - Description: TLS-only outbound access to AWS APIs, package repositories, and container registries.
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-app'
+
+  ImageBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireNoncurrentImageVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+      Tags:
+        - Key: Application
+          Value: Unissential
+        - Key: Purpose
+          Value: private-image-storage
+
+  ImageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ImageBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt ImageBucket.Arn
+              - !Sub '${ImageBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention:
+            Mode: COMPLIANCE
+            Days: !Ref BackupRetentionDays
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireBackupsAfterRetentionWindow
+            Status: Enabled
+            ExpirationInDays: 35
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+      Tags:
+        - Key: Application
+          Value: Unissential
+        - Key: Purpose
+          Value: immutable-database-backups
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt BackupBucket.Arn
+              - !Sub '${BackupBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireReleaseBundles
+            Status: Enabled
+            ExpirationInDays: 90
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: Application
+          Value: Unissential
+        - Key: Purpose
+          Value: deployment-artifacts
+
+  ReleaseBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReleaseBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt ReleaseBucket.Arn
+              - !Sub '${ReleaseBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: PostgreSQL application login; read only by the Unissential instance role.
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"unissential","database":"unissential"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+      Tags:
+        - Key: Application
+          Value: Unissential
+
+  JwtSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Generated Unissential JWT signing secret.
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: jwtSecret
+        PasswordLength: 64
+        ExcludePunctuation: true
+      Tags:
+        - Key: Application
+          Value: Unissential
+
+  BackendRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Retain the latest 20 immutable images (about ten backend and migrator release pairs)",
+                "selection": {
+                  "tagStatus": "any",
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 20
+                },
+                "action": { "type": "expire" }
+              }
+            ]
+          }
+      Tags:
+        - Key: Application
+          Value: Unissential
+
+  SesIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref EmailIdentityDomain
+      DkimAttributes:
+        SigningEnabled: true
+
+  SesConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: !Sub '${AWS::StackName}-mail'
+      SendingOptions:
+        SendingEnabled: true
+      ReputationOptions:
+        ReputationMetricsEnabled: true
+
+  ApplicationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/unissential/${AWS::StackName}'
+      RetentionInDays: 30
+      Tags:
+        - Key: Application
+          Value: Unissential
+
+  ApplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+      Policies:
+        - PolicyName: UnissentialRuntime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadRuntimeSecrets
+                Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref DatabaseSecret
+                  - !Ref JwtSecret
+              - Sid: PrivateImageObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub '${ImageBucket.Arn}/*'
+              - Sid: WriteEncryptedOffInstanceBackups
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub '${BackupBucket.Arn}/postgres/*'
+              - Sid: ReadDeploymentBundles
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub '${ReleaseBucket.Arn}/releases/*'
+              - Sid: PullBackendImages
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt BackendRepository.Arn
+              - Sid: GetEcrAuthorizationToken
+                Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: WriteApplicationLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub '${ApplicationLogGroup.Arn}:*'
+              - Sid: SendOnlyFromVerifiedIdentity
+                Effect: Allow
+                Action:
+                  - ses:SendEmail
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${EmailIdentityDomain}'
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: !Ref EmailFromAddress
+
+  ApplicationInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref ApplicationRole
+
+  ApplicationInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref InstanceAmi
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ApplicationInstanceProfile
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds:
+        - !Ref ApplicationSecurityGroup
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: !Ref RootVolumeGiB
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: false
+      UserData:
+        Fn::Base64:
+          Fn::Sub: |
+            #!/bin/bash
+            set -Eeuo pipefail
+            dnf install -y docker docker-compose-plugin jq openssl xfsprogs
+            systemctl stop docker
+            install -d -m 0750 /var/lib/unissential /etc/unissential
+            expected_serial="$(printf '%s' '${DataVolume}' | tr -d '-')"
+            data_device=""
+            for attempt in $(seq 1 60); do
+              for candidate in $(lsblk -dn -o NAME,TYPE | awk '$2 == "disk" {print "/dev/" $1}'); do
+                serial="$(lsblk -dn -o SERIAL "$candidate" | tr -d '-')"
+                if [ "$serial" = "$expected_serial" ]; then
+                  data_device="$candidate"
+                  break
+                fi
+              done
+              if [ -n "$data_device" ]; then break; fi
+              sleep 5
+            done
+            if [ -z "$data_device" ]; then
+              echo "Persistent application volume did not attach" >&2
+              exit 1
+            fi
+            if ! blkid "$data_device" >/dev/null 2>&1; then
+              mkfs.xfs "$data_device"
+            fi
+            data_uuid="$(blkid -s UUID -o value "$data_device")"
+            if ! grep -q "$data_uuid" /etc/fstab; then
+              printf 'UUID=%s /var/lib/unissential xfs defaults 0 2\n' "$data_uuid" >> /etc/fstab
+            fi
+            mount /var/lib/unissential
+            install -d -m 0750 /var/lib/unissential/docker
+            cat > /etc/docker/daemon.json <<'DOCKER'
+            {"data-root":"/var/lib/unissential/docker","live-restore":true}
+            DOCKER
+            cat > /etc/unissential/host.env <<'HOSTENV'
+            AWS_REGION=${AWS::Region}
+            API_DOMAIN=${ApiDomain}
+            FRONTEND_ORIGIN=${FrontendOrigin}
+            EMAIL_FROM=${EmailFromAddress}
+            SES_CONFIGURATION_SET=${SesConfigurationSet}
+            AWS_S3_BUCKET=${ImageBucket}
+            BACKUP_BUCKET=${BackupBucket}
+            RELEASE_BUCKET=${ReleaseBucket}
+            SECRETS_DIR=/etc/unissential/secrets
+            TLS_DIR=/var/lib/unissential/tls
+            DATABASE_SECRET_ARN=${DatabaseSecret}
+            JWT_SECRET_ARN=${JwtSecret}
+            ECR_REPOSITORY_URI=${BackendRepository.RepositoryUri}
+            LOG_GROUP=${ApplicationLogGroup}
+            HOSTENV
+            chmod 0600 /etc/unissential/host.env
+            systemctl enable --now amazon-ssm-agent
+            systemctl enable --now docker
+            docker compose version
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-app'
+        - Key: Application
+          Value: Unissential
+        - Key: Environment
+          Value: production
+
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AvailabilityZone: !GetAtt PublicSubnet.AvailabilityZone
+      Size: !Ref DatabaseVolumeGiB
+      VolumeType: gp3
+      Encrypted: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-persistent'
+        - Key: Application
+          Value: Unissential
+
+  DataVolumeAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      Device: /dev/sdf
+      InstanceId: !Ref ApplicationInstance
+      VolumeId: !Ref DataVolume
+
+  ApplicationElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-api'
+
+  ApplicationElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ApplicationElasticIp.AllocationId
+      InstanceId: !Ref ApplicationInstance
+
+  InstanceStatusAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Application EC2 instance status check failed.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref ApplicationInstance
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: missing
+      AlarmActions:
+        - !Ref AlarmNotificationTopicArn
+      OKActions:
+        - !Ref AlarmNotificationTopicArn
+
+  CpuUtilizationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Application EC2 CPU utilization exceeded 80 percent.
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref ApplicationInstance
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmNotificationTopicArn
+      OKActions:
+        - !Ref AlarmNotificationTopicArn
+
+  GitHubDeploymentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: GitHub Actions deployment role restricted to this repository's protected production environment.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:environment:production'
+      Policies:
+        - PolicyName: PublishAndDeployUnissential
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: AuthenticateToEcr
+                Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: PublishImmutableBackendImages
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImages
+                  - ecr:DescribeImageScanFindings
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt BackendRepository.Arn
+              - Sid: UploadReleaseBundles
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub '${ReleaseBucket.Arn}/releases/*'
+              - Sid: InvokeDeploymentOnApplicationInstance
+                Effect: Allow
+                Action:
+                  - ssm:SendCommand
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ApplicationInstance}'
+              - Sid: ReadDeploymentCommandStatus
+                Effect: Allow
+                Action:
+                  - ssm:GetCommandInvocation
+                  - ssm:ListCommandInvocations
+                  - ssm:ListCommands
+                Resource: '*'
+              - Sid: VerifyProductionAlarmDestination
+                Effect: Allow
+                Action:
+                  - sns:GetTopicAttributes
+                  - sns:ListSubscriptionsByTopic
+                Resource: !Ref AlarmNotificationTopicArn
+              - Sid: VerifyApplicationInstanceArchitecture
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:DescribeInstanceTypes
+                Resource: '*'
+      Tags:
+        - Key: Application
+          Value: Unissential
+        - Key: Purpose
+          Value: github-deployment
+
+Outputs:
+  ApplicationElasticIp:
+    Description: Create or update the Cloudflare A record for ApiDomain with this IPv4 address.
+    Value: !Ref ApplicationElasticIp
+  ApiDomain:
+    Value: !Ref ApiDomain
+  ImageBucketName:
+    Value: !Ref ImageBucket
+  BackupBucketName:
+    Value: !Ref BackupBucket
+  ReleaseBucketName:
+    Value: !Ref ReleaseBucket
+  BackendRepositoryUri:
+    Value: !GetAtt BackendRepository.RepositoryUri
+  ApplicationInstanceId:
+    Value: !Ref ApplicationInstance
+  ApplicationInstanceType:
+    Value: !Ref InstanceType
+  ApplicationInstanceArchitecture:
+    Value: x86_64
+  AlarmNotificationTopicArn:
+    Value: !Ref AlarmNotificationTopicArn
+  DeploymentRoleArn:
+    Value: !GetAtt GitHubDeploymentRole.Arn
+  DatabaseSecretArn:
+    Value: !Ref DatabaseSecret
+  JwtSecretArn:
+    Value: !Ref JwtSecret
+  SesConfigurationSetName:
+    Value: !Ref SesConfigurationSet
+  SesDkimCname1:
+    Value: !Sub '${SesIdentity.DkimDNSTokenName1} ${SesIdentity.DkimDNSTokenValue1}'
+  SesDkimCname2:
+    Value: !Sub '${SesIdentity.DkimDNSTokenName2} ${SesIdentity.DkimDNSTokenValue2}'
+  SesDkimCname3:
+    Value: !Sub '${SesIdentity.DkimDNSTokenName3} ${SesIdentity.DkimDNSTokenValue3}'

@@ -6,9 +6,6 @@ on:
   pull_request:
     branches: [main, develop]
 
-env:
-  NODE_VERSION: '24'
-
 jobs:
   # =====================
   # Code Quality Checks
@@ -27,11 +24,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps --include=dev
+        run: npm ci --include=dev
 
       - name: Run ESLint
         run: npm run lint
@@ -48,6 +45,9 @@ jobs:
       - name: Build Next.js application
         run: npm run build
         continue-on-error: false
+
+      - name: Verify inactive AWS deployment workflow template
+        run: node --test infra/aws/day030-single-node/tests/*.test.cjs
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -70,11 +70,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Audit frontend production dependencies
         run: npm audit --omit=dev --audit-level=moderate

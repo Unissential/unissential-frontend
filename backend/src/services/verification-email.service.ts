@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { access, stat, writeFile } from 'fs/promises';
 import { constants } from 'fs';
 import path from 'path';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { createTransport } from 'nodemailer';
 
 interface FileEmailConfig {
@@ -21,7 +22,17 @@ interface SmtpEmailConfig {
   clientUrl: string;
 }
 
-type EmailConfig = FileEmailConfig | SmtpEmailConfig;
+interface SesEmailConfig {
+  type: 'ses';
+  region: string;
+  configurationSet?: string;
+  from: string;
+  clientUrl: string;
+}
+
+type EmailConfig = FileEmailConfig | SmtpEmailConfig | SesEmailConfig;
+
+let sesClient: SESv2Client | undefined;
 
 function getClientUrl(): string {
   const configuredUrl = process.env.CLIENT_URL;
@@ -59,6 +70,32 @@ async function getEmailConfig(): Promise<EmailConfig> {
     if (!directory.isDirectory()) throw new Error('Local email outbox is not a directory');
     await access(outbox, constants.W_OK);
     return { type: 'file', outbox, clientUrl };
+  }
+
+  if (transport === 'ses') {
+    const region = process.env.AWS_REGION?.trim();
+    const from = process.env.EMAIL_FROM?.trim();
+    const configurationSet = process.env.SES_CONFIGURATION_SET?.trim();
+    if (
+      !region ||
+      !/^[a-z]{2}(?:-gov)?-[a-z]+-\d$/.test(region) ||
+      !from ||
+      /[\r\n]/.test(from) ||
+      !/^[^\s@]+@[^\s@]+$/.test(from) ||
+      (configurationSet !== undefined &&
+        configurationSet !== '' &&
+        !/^[\w.-]{1,64}$/.test(configurationSet))
+    ) {
+      throw new Error('SES email configuration is incomplete or invalid');
+    }
+
+    return {
+      type: 'ses',
+      region,
+      configurationSet: configurationSet || undefined,
+      from,
+      clientUrl,
+    };
   }
 
   if (transport !== 'smtp') throw new Error('Email delivery is not configured');
@@ -143,6 +180,27 @@ export async function sendVerificationEmail(email: string, token: string): Promi
       path.join(config.outbox, `${randomUUID()}.json`),
       JSON.stringify({ to: email, verificationUrl: link, subject, text, html }),
       { encoding: 'utf8', mode: 0o600, flag: 'wx' }
+    );
+    return;
+  }
+
+  if (config.type === 'ses') {
+    if (!sesClient) sesClient = new SESv2Client({ region: config.region });
+    await sesClient.send(
+      new SendEmailCommand({
+        FromEmailAddress: config.from,
+        ...(config.configurationSet ? { ConfigurationSetName: config.configurationSet } : {}),
+        Destination: { ToAddresses: [email] },
+        Content: {
+          Simple: {
+            Subject: { Data: subject, Charset: 'UTF-8' },
+            Body: {
+              Text: { Data: text, Charset: 'UTF-8' },
+              Html: { Data: html, Charset: 'UTF-8' },
+            },
+          },
+        },
+      })
     );
     return;
   }
