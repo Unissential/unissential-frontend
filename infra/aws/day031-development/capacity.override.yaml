@@ -1,0 +1,22 @@
+services:
+  postgres:
+    volumes:
+      - day031_capacity_postgres:/var/lib/postgresql/data
+    logging:
+      driver: local
+      options: !reset null
+  migrate:
+    logging:
+      driver: local
+      options: !reset null
+  backend:
+    logging:
+      driver: local
+      options: !reset null
+  caddy:
+    logging:
+      driver: local
+      options: !reset null
+
+volumes:
+  day031_capacity_postgres:

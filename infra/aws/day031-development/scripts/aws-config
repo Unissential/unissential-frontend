@@ -1,0 +1,2 @@
+[profile day031-image]
+credential_process = node /run/day031/credential-client.cjs

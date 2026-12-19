@@ -32,3 +32,39 @@ test('runtime secret loader fails closed when a required file is absent', (t) =>
     /Required runtime secret database-url could not be loaded/
   );
 });
+
+test('Day 031 loads backend-only secrets and constructs a strict TLS database URL', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unissential-day031-secrets-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  for (const [file, value] of Object.entries({
+    'db-user': 'synthetic-user', 'db-password': " $'\\ ",
+    'jwt-secret': 'synthetic-jwt-secret', 'smtp-user': 'synthetic-smtp-user',
+    'smtp-password': 'synthetic-smtp-password', 'email-from': 'synthetic@example.test',
+  })) fs.writeFileSync(path.join(directory, file), `${value}\r\n`);
+  const env = { DAY031_RUNTIME_SECRETS_DIR: directory, DAY031_SECRET_SCOPE: 'backend' };
+  loadRuntimeSecrets(env);
+  const url = new URL(env.DATABASE_URL);
+  assert.equal(decodeURIComponent(url.password), " $'\\ ");
+  assert.equal(url.hostname, 'postgres');
+  assert.equal(url.searchParams.get('sslmode'), 'require');
+  assert.equal(url.searchParams.get('sslaccept'), 'strict');
+  assert.equal(url.searchParams.get('sslcert'), '/run/day031/ca.crt');
+  assert.equal(env.JWT_SECRET, 'synthetic-jwt-secret');
+  assert.equal(env.SMTP_PASSWORD, 'synthetic-smtp-password');
+  assert.equal(env.SMTP_USER, 'synthetic-smtp-user');
+  assert.equal(env.EMAIL_FROM, 'synthetic@example.test');
+});
+
+test('Day 031 migration scope needs only database files and rejects an unknown scope', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unissential-day031-migration-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(directory, 'db-user'), 'synthetic-user\n');
+  fs.writeFileSync(path.join(directory, 'db-password'), 'synthetic-password\n');
+  const env = { DAY031_RUNTIME_SECRETS_DIR: directory, DAY031_SECRET_SCOPE: 'migration' };
+  loadRuntimeSecrets(env);
+  assert.match(env.DATABASE_URL, /sslaccept=strict/);
+  assert.equal(env.JWT_SECRET, undefined);
+  assert.throws(() => loadRuntimeSecrets({
+    DAY031_RUNTIME_SECRETS_DIR: directory, DAY031_SECRET_SCOPE: 'invalid',
+  }), /Invalid Day 031 runtime secret scope/);
+});
