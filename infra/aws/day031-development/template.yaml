@@ -1,0 +1,898 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Unissential isolated, scheduled development API. Provisions no RDS, NAT gateway,
+  Elastic IP, SSH ingress, or public database port.
+
+Parameters:
+  AvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-2a
+  VpcCidr:
+    Type: String
+    Default: 10.31.0.0/16
+    AllowedPattern: ^10\.\d{1,3}\.\d{1,3}\.\d{1,3}/\d{1,2}$
+  SubnetCidr:
+    Type: String
+    Default: 10.31.1.0/24
+    AllowedPattern: ^10\.\d{1,3}\.\d{1,3}\.\d{1,3}/\d{1,2}$
+  ApiHostname:
+    Type: String
+    AllowedPattern: ^dev-[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$
+    Description: A dev-prefixed dedicated API hostname; create its Cloudflare A record manually.
+  CloudflareZoneId:
+    Type: String
+    AllowedPattern: ^[a-f0-9]{32}$
+    Description: Zone containing only the dedicated development API record.
+  CloudflareRecordId:
+    Type: String
+    AllowedPattern: ^[a-f0-9]{32}$
+    Description: Existing development-only A record ID. The updater refuses any other record.
+  ClientOrigin:
+    Type: String
+    AllowedPattern: ^https://[a-zA-Z0-9.-]+$
+    Description: Exact HTTPS Amplify frontend origin allowed by the backend.
+  AppSecretName:
+    Type: String
+    AllowedPattern: ^unissential/day031/[A-Za-z0-9-]+/app$
+    Description: Existing application secret containing database credentials, PostgreSQL TLS material, and SES SMTP settings.
+  JwtSecretName:
+    Type: String
+    AllowedPattern: ^unissential/day031/[A-Za-z0-9-]+/jwt$
+    Description: Existing same-account secret name with a random JWT_SECRET of at least 32 characters.
+  CloudflareSecretName:
+    Type: String
+    AllowedPattern: ^unissential/day031/[A-Za-z0-9-]+/cloudflare$
+    Description: Existing same-account secret name with api_token scoped to the development A record.
+  RepositoryUrl:
+    Type: String
+    Default: https://github.com/Unissential/unissential-frontend.git
+    AllowedPattern: ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.git$
+  RepositoryCommit:
+    Type: String
+    AllowedPattern: ^[a-f0-9]{40}$
+    Description: Immutable approved commit containing this directory and the application source.
+  ScheduleTimezone:
+    Type: String
+    Default: America/New_York
+    Description: IANA time zone used by both recurring development schedules.
+  StartSchedule:
+    Type: String
+    Default: cron(0 8 ? * MON-FRI *)
+    Description: EventBridge Scheduler expression; default starts at 08:00 weekdays.
+  StopSchedule:
+    Type: String
+    Default: cron(0 16 ? * MON-FRI *)
+    Description: EventBridge Scheduler expression; stop runs backup and graceful shutdown first.
+  NotificationEmail:
+    Type: String
+    AllowedPattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+    Description: Required email subscription for alarms and the monthly $15 account budget.
+  ImageAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+        - Key: Environment
+          Value: development
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref SubnetCidr
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+        - Key: Name
+          Value: unissential-day031-development
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
+  ImageBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Join
+        - ""
+        - - unissential-day031-images-
+          - !Ref AWS::AccountId
+          - "-"
+          - !Ref AWS::Region
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-noncurrent-images
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  ImageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ImageBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt ImageBucket.Arn
+              - !Sub ${ImageBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Join
+        - ""
+        - - unissential-day031-backups-
+          - !Ref AWS::AccountId
+          - "-"
+          - !Ref AWS::Region
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-backups
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt BackupBucket.Arn
+              - !Sub ${BackupBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/unissential/day031/${AWS::StackName}
+      RetentionInDays: 7
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  ApplicationSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTPS reverse proxy only; no SSH or database ingress.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - Description: HTTP redirect and ACME HTTP challenge for the dedicated API hostname.
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS API and Socket.IO through Caddy.
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - Description: HTTPS for SSM, package/image downloads, S3, Secrets Manager, and ACME.
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: SES SMTP submission.
+          IpProtocol: tcp
+          FromPort: 587
+          ToPort: 587
+          CidrIp: 0.0.0.0/0
+        - Description: VPC DNS.
+          IpProtocol: udp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: !Ref VpcCidr
+        - Description: VPC DNS over TCP.
+          IpProtocol: tcp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: !Ref VpcCidr
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: day031-runtime-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AppSecretName}-*
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${JwtSecretName}-*
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${CloudflareSecretName}-*
+        - PolicyName: day031-database-backups
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub ${BackupBucket.Arn}/postgres/*
+        - PolicyName: day031-cloudwatch
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogStreams
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/unissential/day031/${AWS::StackName}:*
+              - Effect: Allow
+                Action:
+                  - cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: Unissential/Day031
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  BackendImageRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RuntimeRole.Arn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: day031-backend-images-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub ${ImageBucket.Arn}/*
+              - Effect: Deny
+                NotAction: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: "*"
+              - Effect: Deny
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                NotResource: !Sub ${ImageBucket.Arn}/*
+
+  RuntimeAssumeImagePolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: day031-assume-image-role
+      Roles: [!Ref RuntimeRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Resource: !GetAtt BackendImageRole.Arn
+
+  RuntimeInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref RuntimeRole
+
+  CpuCreditLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        CreditSpecification:
+          CpuCredits: standard
+
+  DevelopmentInstance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - PublicRouteAssociation
+      - ImageBucketPolicy
+      - BackupBucketPolicy
+      - RuntimeAssumeImagePolicy
+    Properties:
+      ImageId: !Ref ImageAmi
+      InstanceType: t3.small
+      LaunchTemplate:
+        LaunchTemplateId: !Ref CpuCreditLaunchTemplate
+        Version: !GetAtt CpuCreditLaunchTemplate.LatestVersionNumber
+      IamInstanceProfile: !Ref RuntimeInstanceProfile
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+        HttpProtocolIpv6: disabled
+      NetworkInterfaces:
+        - DeviceIndex: 0
+          AssociatePublicIpAddress: true
+          DeleteOnTermination: true
+          SubnetId: !Ref PublicSubnet
+          GroupSet:
+            - !Ref ApplicationSecurityGroup
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 30
+            VolumeType: gp3
+            Iops: 3000
+            Throughput: 125
+            Encrypted: true
+            DeleteOnTermination: false
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -Eeuo pipefail
+          exec > >(tee -a /var/log/day031-bootstrap.log | logger -t day031-bootstrap -s 2>/dev/console) 2>&1
+
+          dnf install -y docker git curl python3 awscli-2 amazon-cloudwatch-agent openssl iptables
+          install -d -m 0755 /usr/local/lib/docker/cli-plugins
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/docker/compose/releases/download/v2.27.1/docker-compose-linux-x86_64 \
+            -o /usr/local/lib/docker/cli-plugins/docker-compose
+          echo 'ddc876fe2a89d5b7ea455146b0975bfe52904eecba9b192193377d6f99d69ad9  /usr/local/lib/docker/cli-plugins/docker-compose' | sha256sum --check
+          chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+          docker compose version
+          systemctl enable --now docker
+          install -d -m 0750 /opt/unissential /etc/unissential /srv/unissential/postgres
+          git clone --filter=blob:none --no-checkout '${RepositoryUrl}' /opt/unissential/repository
+          git -C /opt/unissential/repository fetch --depth 1 origin '${RepositoryCommit}'
+          git -C /opt/unissential/repository checkout --detach '${RepositoryCommit}'
+          mv /opt/unissential/repository/* /opt/unissential/
+          mv /opt/unissential/repository/.[!.]* /opt/unissential/ 2>/dev/null || true
+          rmdir /opt/unissential/repository
+
+          cat > /etc/unissential/compose.env <<'EOF'
+          AWS_REGION=${AWS::Region}
+          API_HOSTNAME=${ApiHostname}
+          CLIENT_URL=${ClientOrigin}
+          APP_SECRET_NAME=${AppSecretName}
+          JWT_SECRET_NAME=${JwtSecretName}
+          IMAGE_BUCKET=${ImageBucket}
+          IMAGE_ROLE_ARN=${BackendImageRole.Arn}
+          BACKUP_BUCKET=${BackupBucket}
+          LOG_GROUP=${LogGroup}
+          CLOUDFLARE_SECRET_NAME=${CloudflareSecretName}
+          CLOUDFLARE_ZONE_ID=${CloudflareZoneId}
+          CLOUDFLARE_RECORD_ID=${CloudflareRecordId}
+          PUBLISH_ADDRESS=0.0.0.0
+          HTTP_PORT=80
+          HTTPS_PORT=443
+          EOF
+          chmod 0600 /etc/unissential/compose.env
+
+          cat > /etc/docker/daemon.json <<'EOF'
+          {"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"2"}}
+          EOF
+          systemctl restart docker
+
+          cat > /etc/systemd/system/unissential.service <<'EOF'
+          [Unit]
+          Description=Unissential Day 031 development services
+          Requires=docker.service
+          After=docker.service network-online.target
+          Wants=network-online.target
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStartPre=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/imds-firewall.sh
+          ExecStart=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/start.sh
+          ExecStop=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/services-stop.sh
+          ExecStopPost=/usr/bin/systemctl stop day031-credentials.service
+          TimeoutStartSec=1200
+          TimeoutStopSec=900
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+
+          cat > /etc/systemd/system/day031-credentials.service <<'EOF'
+          [Unit]
+          Description=Day 031 image-only credential broker
+          After=network-online.target
+          [Service]
+          Type=notify
+          NotifyAccess=main
+          TimeoutStartSec=45
+          EnvironmentFile=/etc/unissential/compose.env
+          ExecStart=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/credential_broker.py
+          Restart=on-failure
+          NoNewPrivileges=yes
+          PrivateTmp=yes
+          ProtectSystem=strict
+          ProtectHome=yes
+          EOF
+
+          cat > /etc/systemd/system/day031-dns-update.service <<'EOF'
+          [Unit]
+          Description=Update only the Day 031 development API DNS record
+          After=network-online.target
+          [Service]
+          Type=oneshot
+          EnvironmentFile=/etc/unissential/compose.env
+          ExecStart=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/dns_update.py
+          User=root
+          Group=root
+          EOF
+          cat > /etc/systemd/system/day031-dns-update.timer <<'EOF'
+          [Unit]
+          Description=Refresh development API DNS after public IPv4 changes
+          [Timer]
+          OnBootSec=60s
+          OnUnitActiveSec=5min
+          Unit=day031-dns-update.service
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+          EOF
+
+          cat > /etc/amazon-cloudwatch-agent/amazon-cloudwatch-agent.json <<'EOF'
+          {
+            "metrics": {
+              "namespace": "Unissential/Day031",
+              "append_dimensions": {"InstanceId": "${!aws:InstanceId}"},
+              "metrics_collected": {
+                "mem": {"measurement": ["mem_used_percent"], "metrics_collection_interval": 60}
+              }
+            },
+            "logs": {
+              "logs_collected": {
+                "files": {
+                  "collect_list": [
+                    {"file_path": "/var/log/day031-bootstrap.log", "log_group_name": "${LogGroup}", "log_stream_name": "bootstrap"}
+                  ]
+                }
+              }
+            }
+          }
+          EOF
+          /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+            -a fetch-config -m ec2 -c file:/etc/amazon-cloudwatch-agent/amazon-cloudwatch-agent.json -s
+
+          systemctl daemon-reload
+          systemctl enable --now day031-dns-update.timer
+          systemctl enable unissential.service
+          systemctl start unissential.service
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+        - Key: Environment
+          Value: development
+        - Key: Name
+          Value: unissential-day031-development
+
+  Notifications:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Unissential Day 031 development alerts
+      Tags:
+        - Key: Project
+          Value: Unissential-Day031
+
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      TopicArn: !Ref Notifications
+      Endpoint: !Ref NotificationEmail
+
+  NotificationsPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Notifications]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowBudgetNotifications
+            Effect: Allow
+            Principal:
+              Service: budgets.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref Notifications
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:budgets::${AWS::AccountId}:*
+          - Sid: AllowCloudWatchAlarms
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref Notifications
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:*
+
+  StartScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartDevelopmentInstance
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StartInstances
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${DevelopmentInstance}
+
+  StopFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: GracefulStopAfterSuccessfulBackup
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: "*"
+              - Effect: Allow
+                Action: ec2:StopInstances
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${DevelopmentInstance}
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${DevelopmentInstance}
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref Notifications
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:*
+
+  GracefulStopFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub unissential-day031-stop-${AWS::StackName}
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt StopFunctionRole.Arn
+      Timeout: 900
+      MemorySize: 128
+      Environment:
+        Variables:
+          INSTANCE_ID: !Ref DevelopmentInstance
+          ALERT_TOPIC_ARN: !Ref Notifications
+      Code:
+        ZipFile: |
+          import boto3, os, time
+          from botocore.exceptions import ClientError
+          ec2 = boto3.client("ec2")
+          ssm = boto3.client("ssm")
+          sns = boto3.client("sns")
+          def handler(event, context):
+              try:
+                  instance_id = os.environ["INSTANCE_ID"]
+                  state = ec2.describe_instances(InstanceIds=[instance_id])["Reservations"][0]["Instances"][0]["State"]["Name"]
+                  if state in ("stopped", "stopping"):
+                      return {"state": state, "backup": "not-needed"}
+                  command_id = ssm.send_command(
+                      InstanceIds=[instance_id],
+                      DocumentName="AWS-RunShellScript",
+                      Parameters={"commands": ["sudo /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"]},
+                      TimeoutSeconds=840,
+                      Comment="Day031 backup, graceful application shutdown, then stop",
+                  )["Command"]["CommandId"]
+                  deadline = time.monotonic() + 840
+                  while time.monotonic() < deadline:
+                      try:
+                          result = ssm.get_command_invocation(CommandId=command_id, InstanceId=instance_id)
+                          status = result["Status"]
+                          if status == "Success":
+                              ec2.stop_instances(InstanceIds=[instance_id])
+                              return {"state": "stopping", "backup": "success"}
+                          if status in ("Cancelled", "TimedOut", "Failed"):
+                              raise RuntimeError("Backup or graceful shutdown command failed: " + status)
+                      except ClientError as error:
+                          if error.response.get("Error", {}).get("Code") != "InvocationDoesNotExist":
+                              raise
+                      time.sleep(5)
+                  raise TimeoutError("Timed out waiting for backup and graceful shutdown")
+              except Exception as error:
+                  sns.publish(
+                      TopicArn=os.environ["ALERT_TOPIC_ARN"],
+                      Subject="Day 031 scheduled stop failed",
+                      Message="Backup or graceful shutdown failed (" + error.__class__.__name__ + "); instance was not stopped.",
+                  )
+                  raise
+
+  StopFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref GracefulStopFunction
+      Principal: scheduler.amazonaws.com
+      SourceArn: !GetAtt StopInstanceSchedule.Arn
+
+  StartInstanceSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub unissential-day031-start-${AWS::StackName}
+      Description: Start the scheduled development EC2 instance in its configured time zone.
+      State: ENABLED
+      ScheduleExpression: !Ref StartSchedule
+      ScheduleExpressionTimezone: !Ref ScheduleTimezone
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !Sub arn:${AWS::Partition}:scheduler:::aws-sdk:ec2:startInstances
+        RoleArn: !GetAtt StartScheduleRole.Arn
+        Input: !Sub '{"InstanceIds":["${DevelopmentInstance}"]}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 2
+
+  StopInstanceSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub unissential-day031-stop-${AWS::StackName}
+      Description: Backup and gracefully stop the development instance in its configured time zone.
+      State: ENABLED
+      ScheduleExpression: !Ref StopSchedule
+      ScheduleExpressionTimezone: !Ref ScheduleTimezone
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt GracefulStopFunction.Arn
+        RoleArn: !GetAtt StopScheduleRole.Arn
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 2
+
+  StopScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeDevelopmentStopFunction
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt GracefulStopFunction.Arn
+
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    DependsOn: NotificationsPolicy
+    Properties:
+      Budget:
+        BudgetName: !Sub unissential-day031-monthly-${AWS::StackName}
+        BudgetLimit:
+          Amount: 15
+          Unit: USD
+        TimeUnit: MONTHLY
+        BudgetType: COST
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref Notifications
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: SNS
+              Address: !Ref Notifications
+
+  InstanceStatusAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EC2 system or instance status check failed.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref DevelopmentInstance
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref Notifications
+
+  CpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EC2 CPU exceeds 85 percent for 15 minutes.
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref DevelopmentInstance
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: 85
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref Notifications
+
+  MemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Host memory exceeds 85 percent for 15 minutes.
+      Namespace: Unissential/Day031
+      MetricName: mem_used_percent
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref DevelopmentInstance
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: 85
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref Notifications
+
+Outputs:
+  InstanceId:
+    Description: Development-only EC2 instance ID.
+    Value: !Ref DevelopmentInstance
+  ApiHostname:
+    Value: !Ref ApiHostname
+  ImageBucketName:
+    Value: !Ref ImageBucket
+  BackupBucketName:
+    Value: !Ref BackupBucket
+  AlertTopicArn:
+    Value: !Ref Notifications
+  AppSecretNameReference:
+    Value: !Ref AppSecretName
+  JwtSecretNameReference:
+    Value: !Ref JwtSecretName
+  CloudflareSecretNameReference:
+    Value: !Ref CloudflareSecretName
+  ScheduleTimezone:
+    Value: !Ref ScheduleTimezone

@@ -1,0 +1,14 @@
+FROM node:24-alpine
+
+WORKDIR /app
+RUN apk add --no-cache openssl
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev
+COPY prisma ./prisma
+COPY scripts/with-runtime-secrets.cjs ./scripts/with-runtime-secrets.cjs
+RUN DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma generate
+RUN chown -R node:node /app
+
+USER node
+ENTRYPOINT ["node", "scripts/with-runtime-secrets.cjs"]
+CMD ["node_modules/.bin/prisma", "migrate", "deploy"]

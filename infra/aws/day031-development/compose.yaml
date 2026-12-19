@@ -1,0 +1,187 @@
+name: unissential-day031
+
+services:
+  postgres:
+    image: postgres:16.11-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-unissential}
+      POSTGRES_USER_FILE: /run/day031/secrets/db-user
+      POSTGRES_PASSWORD_FILE: /run/day031/secrets/db-password
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+    command:
+      - postgres
+      - -c
+      - max_connections=25
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/run/day031/server.crt
+      - -c
+      - ssl_key_file=/run/day031/server.key
+      - -c
+      - hba_file=/etc/postgresql/day031-pg_hba.conf
+    volumes:
+      - /srv/unissential/postgres:/var/lib/postgresql/data
+      - /run/unissential/postgres:/run/day031/secrets:ro
+      - ${TLS_DIR:-/run/unissential/tls}/ca.crt:/run/day031/ca.crt:ro
+      - ${TLS_DIR:-/run/unissential/tls}/server.crt:/run/day031/server.crt:ro
+      - ${TLS_DIR:-/run/unissential/tls}/server.key:/run/day031/server.key:ro
+      - ./pg_hba.conf:/etc/postgresql/day031-pg_hba.conf:ro
+    cap_drop: ["NET_RAW", "NET_ADMIN"]
+    networks:
+      - database
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "PGUSER=\"$$(cat /run/day031/secrets/db-user)\" pg_isready -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: on-failure
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION is required}
+        awslogs-group: ${LOG_GROUP:?LOG_GROUP is required}
+        awslogs-stream: postgres
+        awslogs-create-stream: "true"
+
+  migrate:
+    build:
+      context: ../../../backend
+      dockerfile: Dockerfile.day031-migrate
+    user: "1000:1000"
+    environment:
+      DAY031_RUNTIME_SECRETS_DIR: /run/day031/secrets
+      DAY031_SECRET_SCOPE: migration
+    volumes:
+      - /run/unissential/migration:/run/day031/secrets:ro
+      - ${TLS_DIR:-/run/unissential/tls}/ca.crt:/run/day031/ca.crt:ro
+    cap_drop: ["NET_RAW", "NET_ADMIN"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - database
+    profiles: ["migration"]
+    mem_limit: 320m
+    cpus: 1.0
+    restart: "no"
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION is required}
+        awslogs-group: ${LOG_GROUP:?LOG_GROUP is required}
+        awslogs-stream: migration
+        awslogs-create-stream: "true"
+
+  backend:
+    build:
+      context: ../../../backend
+      dockerfile: Dockerfile
+    user: "1001:1001"
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=256
+      PORT: 5000
+      HOST: 0.0.0.0
+      DAY031_RUNTIME_SECRETS_DIR: /run/day031/secrets
+      DAY031_SECRET_SCOPE: backend
+      CLIENT_URL: ${CLIENT_URL:?CLIENT_URL is required}
+      EMAIL_TRANSPORT: smtp
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      SMTP_PORT: "587"
+      SMTP_SECURE: "false"
+      IMAGE_STORAGE_PROVIDER: s3
+      AWS_REGION: ${AWS_REGION:?AWS_REGION is required}
+      AWS_S3_BUCKET: ${IMAGE_BUCKET:?IMAGE_BUCKET is required}
+      AWS_PROFILE: day031-image
+      AWS_CONFIG_FILE: /run/day031/aws-config
+      AWS_EC2_METADATA_DISABLED: "true"
+    volumes:
+      - /run/unissential/backend:/run/day031/secrets:ro
+      - ${TLS_DIR:-/run/unissential/tls}/ca.crt:/run/day031/ca.crt:ro
+      - ./scripts/aws-config:/run/day031/aws-config:ro
+      - ./scripts/credential-client.cjs:/run/day031/credential-client.cjs:ro
+    cap_drop: ["NET_RAW", "NET_ADMIN"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      app:
+        ipv4_address: 172.29.231.2
+      database: {}
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:5000/api/ready"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    restart: on-failure
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION is required}
+        awslogs-group: ${LOG_GROUP:?LOG_GROUP is required}
+        awslogs-stream: backend
+        awslogs-create-stream: "true"
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    environment:
+      API_HOSTNAME: ${API_HOSTNAME:?API_HOSTNAME is required}
+    ports:
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop: ["NET_RAW", "NET_ADMIN"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: on-failure
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION is required}
+        awslogs-group: ${LOG_GROUP:?LOG_GROUP is required}
+        awslogs-stream: caddy
+        awslogs-create-stream: "true"
+
+networks:
+  app:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: day031app0
+    ipam:
+      config:
+        - subnet: 172.29.231.0/24
+          gateway: 172.29.231.1
+  database:
+    driver: bridge
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:

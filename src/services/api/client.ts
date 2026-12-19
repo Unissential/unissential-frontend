@@ -37,11 +37,29 @@ export async function apiCall<T, P = Pagination>(
     };
     if (isFormData) delete headers['Content-Type'];
 
-    const response = await fetch(url, {
-      ...options,
-      credentials: 'include',
-      headers,
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...options,
+        credentials: 'include',
+        headers,
+      });
+    } catch (error) {
+      console.error('API connection error:', error);
+      return {
+        success: false,
+        error: 'The API is currently unavailable. Check your connection and try again.',
+        status: 0,
+      };
+    }
+
+    if ([502, 503, 504].includes(response.status)) {
+      return {
+        success: false,
+        error: 'The API is currently unavailable. Check your connection and try again.',
+        status: response.status,
+      };
+    }
 
     const body = await response.json();
 

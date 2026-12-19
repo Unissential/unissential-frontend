@@ -88,6 +88,42 @@ test('apiCall keeps non-paginated response data unchanged', async (t) => {
   assert.deepEqual(result, { success: true, data, pagination: undefined });
 });
 
+test('apiCall returns an explicit offline state when the backend cannot be reached', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
+  global.fetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  assert.deepEqual(await apiCall('/marketplace'), {
+    success: false,
+    error: 'The API is currently unavailable. Check your connection and try again.',
+    status: 0,
+  });
+});
+
+test('apiCall handles a non-JSON offline proxy response without hiding the unavailable state', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
+  global.fetch = async () => ({
+    ok: false,
+    status: 502,
+    json: async () => {
+      throw new SyntaxError('Unexpected token');
+    },
+  });
+
+  assert.deepEqual(await apiCall('/marketplace'), {
+    success: false,
+    error: 'The API is currently unavailable. Check your connection and try again.',
+    status: 502,
+  });
+});
+
 test('apiCall leaves multipart boundaries to the browser for FormData uploads', async (t) => {
   const originalFetch = global.fetch;
   t.after(() => {
