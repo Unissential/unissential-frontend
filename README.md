@@ -95,6 +95,18 @@ Real S3, SES, AWS networking and deployed TLS have not been verified by local
 tests. Socket presence, socket fanout and rate limiting are single-instance
 and require a shared design before multi-instance deployment.
 
+## Day 032 deployment preparation status
+
+The isolated Ubuntu 24.04 capacity run with 2 vCPUs and 1.9 GiB usable RAM passed:
+all six migrations, synthetic backup/recovery, 200 concurrent-workload requests,
+Socket.IO startup, and container restart without OOM events. The measured peak
+sampled container aggregate was 216.8 MiB. On this evidence,
+`t3.small` is suitable for the tested synthetic development workload only;
+actual EC2 performance remains unverified.
+
+The browser/cookie/WSS synthetic test passed, but live HTTPS, DNS and reconnect
+behavior remain unverified. Live AWS IAM/firewall isolation remains unverified.
+
 ## Backup, recovery and security
 
 Stop all database and image writers before coordinating a database dump with

@@ -2,7 +2,7 @@
 
 This is a separate development-only stack. It does not modify the existing production candidate, Day 023 resources, application workflows, or public DNS. No AWS resources or DNS records have been created by this change.
 
-**Not deployment-verified:** strict PostgreSQL TLS, synthetic container startup and recovery, and a mock authenticated broker have passed local tests. Total 2-vCPU/2-GiB host capacity and live AWS credential and firewall isolation remain unverified. Do not deploy until the isolated host and live AWS checks below pass.
+**Deployment status:** strict PostgreSQL TLS, synthetic container startup/recovery, the mock authenticated broker and an isolated 2-vCPU/2-GiB Linux capacity run have passed local tests. Live AWS credential and firewall isolation remain unverified. Live HTTPS/DNS/reconnection and actual EC2 performance remain unverified. Do not deploy until the live AWS checks below pass.
 
 ## Architecture
 
@@ -100,7 +100,7 @@ NEXT_PUBLIC_API_URL=https://dev-api.unissential.org/api
 
 Set `CLIENT_URL` on the backend and the two public variables at frontend build time. The existing frontend sends credentials, and the backend permits the configured exact origin and checks the origin of mutating HTTP requests. The production-mode session cookie is HttpOnly, Secure and SameSite=Lax, has path `/api`, and has no Domain attribute: it remains host-only on the API host. The Socket.IO path is `/api/socket.io`; the server checks the origin and session, including expiration and revocation. Do not use wildcard CORS, broaden the cookie Domain or add SameSite=None for this design.
 
-These are code-review conclusions, not a browser or live integration pass. An isolated synthetic HTTPS browser attempt timed out. Verify sign-in, credentialed requests and rejection of an unapproved origin in a real browser, as well as HTTPS, WSS, session expiry, logout/revocation and reconnect after a restart and changed IP, before declaring connectivity ready.
+The code review established same-site/cross-origin cookie, CORS and Socket.IO behavior. An isolated synthetic HTTPS browser run also passed host-only/HttpOnly/Secure/SameSite=Lax cookie behavior, authenticated WSS, transport reconnection, logout/revocation and unapproved-origin rejection. That run used synthetic TLS and mocked database/auth services; it is not proof of live DNS, certificate issuance or EC2/WSS reconnection.
 
 **Frontend isolation:** do not redirect an existing public or production Amplify build to the development database. The owner must first establish that the exact proposed frontend is an isolated development deployment or approve a separate development build and hostname. For a different frontend hostname, use that exact HTTPS origin for `CLIENT_URL` and `NEXT_PUBLIC_APP_URL`, check same-site cookie behavior again, and keep production release separate. No Amplify or DNS settings have been changed.
 
@@ -124,6 +124,19 @@ python3 cloudshell_readiness.py
 Enter the expected 12-digit account ID at the prompt. The script aborts before inventory or billing checks if STS reports a different account. Optionally enter the exact intended SES identity or domain to check its status without printing its name; an unmatched email may still be covered by a verified domain, which must be checked separately. It uses read-only API operations, reports counts rather than infrastructure IDs or email addresses, ignores configured endpoint overrides and does not print credentials, secret values or raw CLI errors. It queries Ohio resources and SES, account-wide S3 bucket counts, and billing/price-list endpoints in `us-east-1`. It does not enumerate every service or every region; the credits query is limited to the API's 364-day lookback, so check the Billing console for any additional credit details. It checks matching $15 monthly USD cost budgets, their notifications and SNS subscription states; direct budget-email confirmation is not exposed by that API. The pricing catalog results require manual review of units, tiers, the actual SES plan, SSR and missing meters; unreturned, truncated or denied checks are reported as NOT VERIFIED and cause a nonzero exit.
 
 Read-only access may be denied by account permissions or organization policies. Do not change permissions, account plan or existing lab resources just to run these checks without separate owner approval. Subscription status does not prove that the SNS topic policy permits Budget notifications or that an alert was delivered; check both separately. Do not post unredacted account information publicly. AWS Budget alerts are not spending caps.
+
+### Authorized next-phase owner actions
+
+These actions require separate owner approval. They do not authorize resource creation, DNS changes or credential rotation by this repository.
+
+1. **GitHub push protection:** In repository Settings > Code security and analysis, enable push protection and secret scanning if available. Review blocked pushes and secret alerts, confirm branch coverage and record the settings in the incident record. Do not bypass a finding.
+2. **Security incident:** Inventory all GitHub, AWS, database, SES, SMTP, Cloudflare and application credentials without exposing values. Establish which credentials are affected, then separately authorize and execute a controlled rotation and GitHub Support PR-ref cleanup. Preserve the incident OPEN until remediation is independently confirmed.
+3. **SES sender:** In `us-east-2`, verify a dedicated development sender or domain, then confirm sandbox quotas and the 200-email/24-hour and 1-email/second limits. Keep the sender separate from production. Request production access separately only if unverified recipients must be supported.
+4. **SES runtime credentials:** Create a dedicated SMTP credential only after sender verification and outside this repository. Use the regional SMTP endpoint, port 587, STARTTLS and the verified `EMAIL_FROM`; store the username/password in the development Secrets Manager app secret. Test delivery in sandbox or after separate production-access approval.
+5. **Cloudflare DNS:** Create a separate development-only, DNS-only `A` record for `dev-api.unissential.org`; do not modify any existing production record. Create a user or account token with Zone/DNS/Edit only for the relevant zone, with an owner-approved expiry and source/IP restriction if available. Store only the token in the external Cloudflare secret.
+6. **Runtime secret bundle:** Create only the three development Secrets Manager secrets named in this document. Generate a new database password, JWT secret, PostgreSQL CA/server credentials and Cloudflare token as separate secure values. Never put secret values in parameters, shell history, files or build arguments.
+7. **Budget reconciliation:** Reconcile the account's current plan/credits, individual credit expiration and the existing $15 budget scope in the AWS console. Confirm email subscribers and SNS/alert delivery. Treat $10.23, $11.37 and $24.53 as historical estimates, not the final account bill.
+8. **AWS provisioning approval:** Before provisioning, identify an immutable deployment commit, intended account and region, EC2 capacity quota, the exact development frontend origin, the Cloudflare record/zone IDs and the completed SES state. Authorize the first CloudFormation change set separately. Review IAM, ingress, S3, secrets, schedule and budget outputs before applying anything.
 
 ## Secret setup
 
@@ -196,11 +209,17 @@ Docker statistics exclude operating-system, daemon and monitoring overhead. Per-
 
 Docker Desktop remained available for 302 seconds before testing; the cause of the earlier `0x40010004` exit remains unknown. On the shared 20-vCPU, 7.6-GiB Docker host, one run sampled 114.8 MiB idle and 202.3 MiB peak aggregate container memory, with a peak sampled CPU of 20.7% of one core. PostgreSQL's cgroup peak was 244.4 MiB; migration and recovery container peaks were 55.8 MiB and 8.3 MiB. The paced workload completed 200 requests at concurrency eight with zero errors and 7.1 ms p95 latency; no OOM events were recorded. An earlier run sampled Caddy at 58.36 MiB of its 64-MiB limit.
 
-These are component observations, not combined host-memory peaks or EC2 capacity measurements. `t3.small` suitability remains **NOT VERIFIED**, and IAM isolation remains **MOCK-TESTED**.
+These are component observations, not combined host-memory peaks or EC2 capacity measurements. IAM isolation remains **MOCK-TESTED**.
 
-### Constrained-host prerequisite
+### Verified constrained-host capacity
 
-No suitable isolated 2-vCPU/2-GiB VM was identified locally. With separate owner approval for any required virtualization installation or image download, use an existing trusted virtualization platform to create a dedicated Linux guest with exactly 2 vCPUs and 2 GiB total RAM, adequate isolated disk, and Docker. Do not change the shared Docker Desktop or WSL limits. Verify guest-visible CPU and memory with `getconf _NPROCESSORS_ONLN`, `grep MemTotal /proc/meminfo`, `free -m` and `docker info`; record swap configuration as well. Follow the harness instructions above with synthetic data, new test volumes and a new output file. Measure guest-wide peak memory and CPU including OS and Docker, Caddy headroom, request latency/errors, migration and backup peaks, recovery and OOM events. A guest simulation still cannot establish actual EC2 performance. Keep the existing test resources and other databases untouched.
+An isolated Ubuntu 24.04 Multipass VM with exactly 2 vCPUs and 1.9 GiB usable RAM completed the synthetic capacity harness once. After testing, the guest reported 504 MiB used and 1.398 GiB available. All six historical migrations passed. Migration cgroup peak memory was 148.5 MiB; backup/recovery peak was 6.37 MiB. The paced workload completed 200 requests at concurrency eight with 10 authenticated Socket.IO connections, zero errors and 15.32 ms p95 latency. The post-restart workload completed 200 requests with the same concurrency and sockets, zero errors and 9.59 ms p95 latency. The peak sampled container aggregate was 216.8 MiB. No container or cgroup OOM event was recorded. Container stop/start recovery passed. Two brief CPU periods were throttled after restart.
+
+**Constrained-host capacity: PASS.**
+**`t3.small` suitability: PASS for the documented synthetic development workload.**
+**Actual EC2 performance: NOT VERIFIED.** This VM result does not establish live EC2 CPU-credit, network, disk or IAM behavior.
+
+The dedicated VM is stopped and preserved. The existing Docker containers, volumes and PostgreSQL databases were not deleted or restored. The synthetic capacity containers and data remain isolated and disposable only under an owner-approved cleanup process.
 
 ### Open security incident
 

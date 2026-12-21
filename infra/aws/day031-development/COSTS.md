@@ -20,6 +20,8 @@ Estimate date: 2026-12-18. USD list-price model for `us-east-2` / Linux, no cred
 
 The SES and Amplify lines above are **historical modeling assumptions**, not verified current account charges. SES pricing depends on the account's current plan: for example, published Essentials outbound email pricing can differ from the à-la-carte assumption and some plans have monthly fees. Amplify SSR request and compute charges are not included in the simplified Hosting allowance. Confirm the actual SES plan, all applicable Amplify meters and current regional prices before approval; changing the plan is not authorized by this document.
 
+The isolated 2-vCPU/2-GiB Ubuntu 24.04 capacity run passed the tested synthetic workload. This verification supports retaining `t3.small` as the proposed development instance size; it does not verify actual EC2 CPU-credit, disk, network or transfer charges. AWS account and budget values remain unverified from this local test.
+
 ## Itemized monthly scenarios
 
 | Charge | Rate/assumption | 176 running hours | 220 running hours | 730 running hours |
