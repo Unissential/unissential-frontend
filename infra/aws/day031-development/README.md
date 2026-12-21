@@ -2,7 +2,7 @@
 
 This is a separate development-only stack. It does not modify the existing production candidate, Day 023 resources, application workflows, or public DNS. No AWS resources or DNS records have been created by this change.
 
-**Not deployment-verified:** strict PostgreSQL TLS, synthetic container startup and recovery, and a mock authenticated broker have passed local tests. Total 2-vCPU/2-GiB host capacity and live AWS credential and firewall isolation remain unverified. Do not deploy until the isolated host and live AWS checks below pass.
+**Deployment status:** strict PostgreSQL TLS, synthetic container startup/recovery, the mock authenticated broker and an isolated 2-vCPU/2-GiB Linux capacity run have passed local tests. Live AWS credential and firewall isolation remain unverified. Live HTTPS/DNS/reconnection and actual EC2 performance remain unverified. Do not deploy until the live AWS checks below pass.
 
 ## Architecture
 
@@ -88,6 +88,56 @@ The updater obtains the public address using IMDSv2 and runs at boot and every f
 
 No live HTTPS, DNS propagation, EC2 restart, or browser WebSocket reconnect test was run. After an owner-approved deployment, verify `https://<development-hostname>/api/ready`, sign in, confirm Socket.IO reconnects after a scheduled stop/start, and verify the same record ID resolves to the new public IP. Do not reuse or update a production record.
 
+### Proposed same-site development configuration
+
+The proposed frontend `https://unissential.org` and API `https://dev-api.unissential.org` are **same-site but cross-origin**. For a build served from that exact frontend origin, use:
+
+```text
+CLIENT_URL=https://unissential.org
+NEXT_PUBLIC_APP_URL=https://unissential.org
+NEXT_PUBLIC_API_URL=https://dev-api.unissential.org/api
+```
+
+Set `CLIENT_URL` on the backend and the two public variables at frontend build time. The existing frontend sends credentials, and the backend permits the configured exact origin and checks the origin of mutating HTTP requests. The production-mode session cookie is HttpOnly, Secure and SameSite=Lax, has path `/api`, and has no Domain attribute: it remains host-only on the API host. The Socket.IO path is `/api/socket.io`; the server checks the origin and session, including expiration and revocation. Do not use wildcard CORS, broaden the cookie Domain or add SameSite=None for this design.
+
+The code review established same-site/cross-origin cookie, CORS and Socket.IO behavior. An isolated synthetic HTTPS browser run also passed host-only/HttpOnly/Secure/SameSite=Lax cookie behavior, authenticated WSS, transport reconnection, logout/revocation and unapproved-origin rejection. That run used synthetic TLS and mocked database/auth services; it is not proof of live DNS, certificate issuance or EC2/WSS reconnection.
+
+**Frontend isolation:** do not redirect an existing public or production Amplify build to the development database. The owner must first establish that the exact proposed frontend is an isolated development deployment or approve a separate development build and hostname. For a different frontend hostname, use that exact HTTPS origin for `CLIENT_URL` and `NEXT_PUBLIC_APP_URL`, check same-site cookie behavior again, and keep production release separate. No Amplify or DNS settings have been changed.
+
+### Owner setup checklist (requires separate approval)
+
+- In `us-east-2`, select a dedicated development SES sender/domain and verify it using AWS's identity instructions. Check sending status, quotas, sandbox and the account's current SES pricing plan. Sandbox accounts can generally send only to verified recipients or the SES mailbox simulator; request production access separately if needed.
+- Only after authorization, create a dedicated SES SMTP identity with sender-scoped `ses:SendRawEmail`; store generated credentials through the approved Secrets Manager path, never in the repository or shell arguments. Configure the regional SMTP endpoint with STARTTLS on port 587 and the verified `EMAIL_FROM`.
+- After authorization, create a **new** DNS-only `dev-api.unissential.org` A record; do not modify an existing public record. Create a Cloudflare `Zone / DNS / Edit` token restricted to the relevant zone and store it outside the repository in the development secret. Cloudflare's permission is zone-wide, not record-only; the updater additionally checks the configured record ID, type and hostname.
+- Approve the isolated frontend origin and build configuration before changing Amplify. After deployment, check the exact HTTPS certificate, WSS, credentialed CORS, host-only cookie and reconnection behavior; no live check has been performed.
+
+### Account readiness checks (read-only)
+
+In AWS CloudShell for the intended account, use **Actions > Upload file** to upload the reviewed `scripts/cloudshell_readiness.py` from this workspace to the CloudShell home directory, then run:
+
+```bash
+cd ~
+aws --version
+python3 cloudshell_readiness.py
+```
+
+Enter the expected 12-digit account ID at the prompt. The script aborts before inventory or billing checks if STS reports a different account. Optionally enter the exact intended SES identity or domain to check its status without printing its name; an unmatched email may still be covered by a verified domain, which must be checked separately. It uses read-only API operations, reports counts rather than infrastructure IDs or email addresses, ignores configured endpoint overrides and does not print credentials, secret values or raw CLI errors. It queries Ohio resources and SES, account-wide S3 bucket counts, and billing/price-list endpoints in `us-east-1`. It does not enumerate every service or every region; the credits query is limited to the API's 364-day lookback, so check the Billing console for any additional credit details. It checks matching $15 monthly USD cost budgets, their notifications and SNS subscription states; direct budget-email confirmation is not exposed by that API. The pricing catalog results require manual review of units, tiers, the actual SES plan, SSR and missing meters; unreturned, truncated or denied checks are reported as NOT VERIFIED and cause a nonzero exit.
+
+Read-only access may be denied by account permissions or organization policies. Do not change permissions, account plan or existing lab resources just to run these checks without separate owner approval. Subscription status does not prove that the SNS topic policy permits Budget notifications or that an alert was delivered; check both separately. Do not post unredacted account information publicly. AWS Budget alerts are not spending caps.
+
+### Authorized next-phase owner actions
+
+These actions require separate owner approval. They do not authorize resource creation, DNS changes or credential rotation by this repository.
+
+1. **GitHub push protection:** In repository Settings > Code security and analysis, enable push protection and secret scanning if available. Review blocked pushes and secret alerts, confirm branch coverage and record the settings in the incident record. Do not bypass a finding.
+2. **Security incident:** Inventory all GitHub, AWS, database, SES, SMTP, Cloudflare and application credentials without exposing values. Establish which credentials are affected, then separately authorize and execute a controlled rotation and GitHub Support PR-ref cleanup. Preserve the incident OPEN until remediation is independently confirmed.
+3. **SES sender:** In `us-east-2`, verify a dedicated development sender or domain, then confirm sandbox quotas and the 200-email/24-hour and 1-email/second limits. Keep the sender separate from production. Request production access separately only if unverified recipients must be supported.
+4. **SES runtime credentials:** Create a dedicated SMTP credential only after sender verification and outside this repository. Use the regional SMTP endpoint, port 587, STARTTLS and the verified `EMAIL_FROM`; store the username/password in the development Secrets Manager app secret. Test delivery in sandbox or after separate production-access approval.
+5. **Cloudflare DNS:** Create a separate development-only, DNS-only `A` record for `dev-api.unissential.org`; do not modify any existing production record. Create a user or account token with Zone/DNS/Edit only for the relevant zone, with an owner-approved expiry and source/IP restriction if available. Store only the token in the external Cloudflare secret.
+6. **Runtime secret bundle:** Create only the three development Secrets Manager secrets named in this document. Generate a new database password, JWT secret, PostgreSQL CA/server credentials and Cloudflare token as separate secure values. Never put secret values in parameters, shell history, files or build arguments.
+7. **Budget reconciliation:** Reconcile the account's current plan/credits, individual credit expiration and the existing $15 budget scope in the AWS console. Confirm email subscribers and SNS/alert delivery. Treat $10.23, $11.37 and $24.53 as historical estimates, not the final account bill.
+8. **AWS provisioning approval:** Before provisioning, identify an immutable deployment commit, intended account and region, EC2 capacity quota, the exact development frontend origin, the Cloudflare record/zone IDs and the completed SES state. Authorize the first CloudFormation change set separately. Review IAM, ingress, S3, secrets, schedule and budget outputs before applying anything.
+
 ## Secret setup
 
 Create these three **new development-only** secrets in the stack's region before stack creation; do not reuse or rotate production credentials:
@@ -102,7 +152,7 @@ Issue a server certificate for DNS SAN `postgres` from a private development CA.
 
 ## Owner provisioning sequence (not executed)
 
-1. Obtain the requested Git integration approval. Commit/merge the approved Day 031 files and application code first; record that immutable 40-character commit. The current local branch is dirty and differs from the stated verified-main hash, so do not substitute the local `HEAD`.
+1. Day 031 was merged and the verified clean `main` baseline was `87393e571e9f287fce1fa58d7f48cb0028c0052c`. These later preparation edits are not part of that commit. Recheck the target workspace and current `main` status, review and integrate any subsequent approved changes, and record the actual immutable 40-character deployment commit. Obtain separate explicit provisioning approval before any resource or DNS changes.
 2. Choose an AWS region/AZ where Linux `t3.small` is available; confirm EC2 vCPU quota, account budget alerts, SES sender/domain verification and production of SES SMTP credentials. Decide the API hostname and Amplify origin.
 3. Create a **new** Cloudflare DNS-only `A` record for the development API name. Create the zone-scoped token and the three Secrets Manager secrets above. Confirm the secret names exactly match the CloudFormation parameter patterns.
 4. Create the stack only after the owner has approved the integration and identified an immutable commit containing the reviewed deployment files. From the repository root in PowerShell, with AWS CLI configured for the intended account, use the following command and replace every `REPLACE_...` placeholder. This command is documentation only; it has not been run:
@@ -134,7 +184,7 @@ Issue a server certificate for DNS SAN `postgres` from a private development CA.
 
    Confirm the AWS account and region before running. Do not include secret values in this command. The template creates a $15 monthly account budget alarm; it does not cap or stop charges.
 5. Confirm the SNS email subscription. Wait for stack completion and EC2 system checks; connect only with Session Manager. If bootstrap reports an error, inspect the Day 031 CloudWatch log and resolve it without opening SSH or database ingress.
-6. Confirm the exact dedicated A record now points to the instance, HTTPS and `/api/ready` work, then configure the Amplify build environment to use the development API hostname and deploy only through the separately approved frontend release process.
+6. Confirm the exact dedicated A record now points to the instance, HTTPS and `/api/ready` work, then configure only the owner-approved isolated development frontend build to use the development API hostname. Do not repoint an existing production build; a production launch is a separate approval and release.
 7. Verify image upload, SES delivery, S3 backup object/checksum, and an isolated restore. Exercise the manual Lambda stop and EC2 start, then confirm application health, HTTPS, DNS refresh, and socket reconnection. Monitor CloudWatch and the account budget after the first full scheduled cycle.
 
 ## Local checks
@@ -159,7 +209,21 @@ Docker statistics exclude operating-system, daemon and monitoring overhead. Per-
 
 Docker Desktop remained available for 302 seconds before testing; the cause of the earlier `0x40010004` exit remains unknown. On the shared 20-vCPU, 7.6-GiB Docker host, one run sampled 114.8 MiB idle and 202.3 MiB peak aggregate container memory, with a peak sampled CPU of 20.7% of one core. PostgreSQL's cgroup peak was 244.4 MiB; migration and recovery container peaks were 55.8 MiB and 8.3 MiB. The paced workload completed 200 requests at concurrency eight with zero errors and 7.1 ms p95 latency; no OOM events were recorded. An earlier run sampled Caddy at 58.36 MiB of its 64-MiB limit.
 
-These are component observations, not combined host-memory peaks or EC2 capacity measurements. `t3.small` suitability remains **NOT VERIFIED**, and IAM isolation remains **MOCK-TESTED**.
+These are component observations, not combined host-memory peaks or EC2 capacity measurements. IAM isolation remains **MOCK-TESTED**.
+
+### Verified constrained-host capacity
+
+An isolated Ubuntu 24.04 Multipass VM with exactly 2 vCPUs and 1.9 GiB usable RAM completed the synthetic capacity harness once. After testing, the guest reported 504 MiB used and 1.398 GiB available. All six historical migrations passed. Migration cgroup peak memory was 148.5 MiB; backup/recovery peak was 6.37 MiB. The paced workload completed 200 requests at concurrency eight with 10 authenticated Socket.IO connections, zero errors and 15.32 ms p95 latency. The post-restart workload completed 200 requests with the same concurrency and sockets, zero errors and 9.59 ms p95 latency. The peak sampled container aggregate was 216.8 MiB. No container or cgroup OOM event was recorded. Container stop/start recovery passed. Two brief CPU periods were throttled after restart.
+
+**Constrained-host capacity: PASS.**
+**`t3.small` suitability: PASS for the documented synthetic development workload.**
+**Actual EC2 performance: NOT VERIFIED.** This VM result does not establish live EC2 CPU-credit, network, disk or IAM behavior.
+
+The dedicated VM is stopped and preserved. The existing Docker containers, volumes and PostgreSQL databases were not deleted or restored. The synthetic capacity containers and data remain isolated and disposable only under an owner-approved cleanup process.
+
+### Open security incident
+
+The external incident remains **OPEN**. The owner should verify GitHub push protection and alerts; inventory affected deployment credentials and dependent systems without publishing values; separately authorize any required rotations; work with GitHub Support on historical PR refs #1–#4; and assess historical local and synced copies without modifying them under this task. Do not close the incident until the owner confirms remediation.
 
 Run pinned Gitleaks 8.28.0 against **all modified and new candidate files**, not only this directory, in a sanitized staging copy or other scan mode that includes untracked files. Verify the release checksum and redact findings; do not copy credentials or unrelated files.
 
