@@ -1,0 +1,7 @@
+{
+	local_certs
+}
+
+day031.test {
+	reverse_proxy backend:5000
+}

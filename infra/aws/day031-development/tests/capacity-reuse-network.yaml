@@ -1,0 +1,4 @@
+networks:
+  app: !override
+    external: true
+    name: ${CAPACITY_REUSE_NETWORK:?CAPACITY_REUSE_NETWORK is required}
