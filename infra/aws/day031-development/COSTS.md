@@ -18,6 +18,8 @@ Estimate date: 2026-12-18. USD list-price model for `us-east-2` / Linux, no cred
 - Internet data transfer out: 5 GiB from EC2 at an assumed `$0.09/GiB`: `$0.45`. This includes API/image response traffic; more egress scales linearly. Internet ingress is not charged in this estimate.
 - Cloudflare DNS update requests are modeled at `$0` on an existing zone/plan; paid Cloudflare plan costs are excluded.
 
+The SES and Amplify lines above are **historical modeling assumptions**, not verified current account charges. SES pricing depends on the account's current plan: for example, published Essentials outbound email pricing can differ from the à-la-carte assumption and some plans have monthly fees. Amplify SSR request and compute charges are not included in the simplified Hosting allowance. Confirm the actual SES plan, all applicable Amplify meters and current regional prices before approval; changing the plan is not authorized by this document.
+
 ## Itemized monthly scenarios
 
 | Charge | Rate/assumption | 176 running hours | 220 running hours | 730 running hours |
