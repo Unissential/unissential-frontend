@@ -2,7 +2,7 @@
 
 This is a separate development-only stack. It does not modify the existing production candidate, Day 023 resources, application workflows, or public DNS. No AWS resources or DNS records have been created by this change.
 
-**Not deployment-verified:** strict PostgreSQL TLS has passed isolated native tests, but Docker engine, credential isolation, end-to-end startup, and t3.small capacity have not been verified on Linux/EC2. Do not deploy until the isolated container and live AWS checks below pass.
+**Not deployment-verified:** strict PostgreSQL TLS, synthetic container startup and recovery, and a mock authenticated broker have passed local tests. Total 2-vCPU/2-GiB host capacity and live AWS credential and firewall isolation remain unverified. Do not deploy until the isolated host and live AWS checks below pass.
 
 ## Architecture
 
@@ -23,7 +23,7 @@ PostgreSQL requires TLS and SCRAM for network connections; only its container-lo
 
 The host broker obtains one-hour STS sessions for an image-only IAM role. Explicit denies prevent that role from other services and other S3 objects, including backups; it cannot assume another role. The backend's AWS SDK uses a read-only `credential_process` client over the dedicated Docker bridge. A fresh random token is written to the backend-only secret directory on each service start; the client sends it as a bearer token, and the broker compares it in constant time. The broker binds only the bridge gateway, caches temporary role credentials only in memory, and refreshes before expiry. The token and AWS credentials are not placed in environment files or images.
 
-IMDSv2 is required with hop limit 1, IPv6 IMDS is disabled, and `DOCKER-USER` rejects container traffic to IPv4 IMDS. Before starting the broker, systemd installs an INPUT firewall chain that allows its port only from the fixed backend IP on the dedicated bridge; other sources are rejected. Containers drop `NET_RAW` and `NET_ADMIN`. This boundary assumes the host and Docker daemon remain trusted; host-root compromise or a privileged container is outside it. The host's AWS-managed SSM policy remains broader than a custom policy. IAM policies, firewall ordering, secret-file operations, broker authentication and SDK refresh have synthetic/mock coverage only on Windows; the POSIX ownership and symlink test is skipped here. Verify those operations, bridge routing, firewall persistence and restart ordering on isolated Linux, and verify actual allow/deny decisions, role refresh and IMDS isolation in an owner-approved live AWS test before deployment.
+IMDSv2 is required with hop limit 1, IPv6 IMDS is disabled, and `DOCKER-USER` rejects container traffic to IPv4 IMDS. Before starting the broker, systemd installs an INPUT firewall chain that allows its port only from the fixed backend IP on the dedicated bridge; other sources are rejected. Containers drop `NET_RAW` and `NET_ADMIN`. This boundary assumes the host and Docker daemon remain trusted; host-root compromise or a privileged container is outside it. The host's AWS-managed SSM policy remains broader than a custom policy. IAM policies and firewall ordering have synthetic/mock coverage only. Broker authentication passed with synthetic credentials in an isolated Linux container; credential refresh has mock coverage. The POSIX ownership and symlink test was skipped on Windows and passed in an isolated Linux container. Verify real bridge routing, firewall persistence and restart ordering on isolated Linux, and verify actual allow/deny decisions, role refresh and IMDS isolation in an owner-approved live AWS test before deployment.
 
 Manual stop must invoke the graceful-stop Lambda (which performs that same SSM procedure); operators are not granted direct `ec2:StopInstances`. Manual start uses `ec2:StartInstances`. The instance's SSM agent starts with the OS. Use an instance-specific operator policy, for example:
 
@@ -145,14 +145,24 @@ From the repository root, with Docker Desktop running:
 python -m unittest discover -s .\infra\aws\day031-development\tests -p "test_*.py" -v
 node --test .\infra\aws\day031-development\tests\test_imds_provider.cjs
 node --test .\infra\aws\day031-development\tests\test_credential_process.cjs
-python .\infra\aws\day031-development\tests\run_local_capacity.py
+python .\infra\aws\day031-development\tests\run_local_capacity.py --output C:\path\outside\repository\capacity-results.jsonl
 cfn-lint -t .\infra\aws\day031-development\template.yaml
 ```
 
-The capacity harness deliberately exits without running: it needs verified PostgreSQL and Caddy TLS setup and realistic 2-GiB host accounting before it can produce useful evidence. Do not interpret it as a capacity test. Use an isolated 2-vCPU/2-GiB Linux environment, synthetic data and trusted local certificates, and measure OS/Docker/agent overhead, migrations, backup/restore, concurrent requests, Socket.IO, restarts and OOM events. Do not touch the active development database.
+The capacity harness creates a uniquely named, isolated Compose project and synthetic volumes. It never uses the production PostgreSQL bind mount or AWS credentials. It uses a locally trusted test CA, an authenticated mock broker, ten authenticated Socket.IO connections, and 200 readiness requests at concurrency eight, paced over approximately 19 seconds. Backup and restore use 20,001 synthetic rows. JSONL measurements are flushed during each phase; migration, recovery and workload containers also report cgroup peak memory and cumulative CPU. Test resources are stopped but retained for owner inspection. The output path must be a new file outside the repository. The fixed test subnet must not overlap any existing network. Only synthetic credentials are used; the fixture volume is persistent and must never contain real secrets.
+
+For a repeat run, `--reuse-network NAME` permits reuse only of an empty, internal network labeled as a Day 031 capacity-test project with the expected subnet and gateway. The repeat run still creates new test volumes; it never removes the retained network or volumes.
+
+Docker statistics exclude operating-system, daemon and monitoring overhead. Per-container CPU and memory limits do **not** impose a shared 2-vCPU/2-GiB host limit. Run on a dedicated, measured 2-vCPU/2-GiB Linux host or VM to assess total capacity, including OS and Docker overhead; on a larger shared Docker Desktop host results are component measurements only and cannot establish t3.small suitability. Sampling can miss short-lived peaks. No local simulation establishes actual EC2 performance or live AWS IAM isolation.
+
+### Prior local observations
+
+Docker Desktop remained available for 302 seconds before testing; the cause of the earlier `0x40010004` exit remains unknown. On the shared 20-vCPU, 7.6-GiB Docker host, one run sampled 114.8 MiB idle and 202.3 MiB peak aggregate container memory, with a peak sampled CPU of 20.7% of one core. PostgreSQL's cgroup peak was 244.4 MiB; migration and recovery container peaks were 55.8 MiB and 8.3 MiB. The paced workload completed 200 requests at concurrency eight with zero errors and 7.1 ms p95 latency; no OOM events were recorded. An earlier run sampled Caddy at 58.36 MiB of its 64-MiB limit.
+
+These are component observations, not combined host-memory peaks or EC2 capacity measurements. `t3.small` suitability remains **NOT VERIFIED**, and IAM isolation remains **MOCK-TESTED**.
 
 Run pinned Gitleaks 8.28.0 against **all modified and new candidate files**, not only this directory, in a sanitized staging copy or other scan mode that includes untracked files. Verify the release checksum and redact findings; do not copy credentials or unrelated files.
 
-CloudFormation was checked offline with `cfn-lint`; no AWS template validation, provisioning, deployment, DNS change, or production workflow activation is performed here. Native synthetic PostgreSQL TLS, Prisma migration and backup/restore tests passed, but they do not prove container behavior or EC2 performance.
+CloudFormation was checked offline with `cfn-lint`; no AWS template validation, provisioning, deployment, DNS change, or production workflow activation is performed here. Native and isolated container PostgreSQL TLS, Prisma migration and synthetic backup/restore tests passed, but they do not prove live AWS isolation or EC2 performance.
 
 See [COSTS.md](./COSTS.md) for assumptions, three runtime scenarios, and continuing stopped-state charges.
