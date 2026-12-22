@@ -53,6 +53,20 @@ test('backend trusts only private Caddy-style proxies and rate limits image/auth
   assert.match(routesSource, /\/logout[\s\S]*authReadRateLimit/);
 });
 
+test('GitHub integration job uses PostgreSQL 16 and isolated synthetic credentials', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.match(workflow, /name:\s+Isolated PostgreSQL Integration/);
+  assert.match(workflow, /image:\s+postgres:16\.11-alpine/);
+  assert.match(
+    workflow,
+    /TEST_DATABASE_URL:\s+postgresql:\/\/day033:test-only-password@127\.0\.0\.1:5432\//
+  );
+  assert.match(workflow, /npx prisma migrate deploy/);
+  assert.match(workflow, /tests\/auth\.integration\.test\.cjs/);
+  assert.match(workflow, /tests\/messaging\.integration\.test\.cjs/);
+  assert.doesNotMatch(workflow, /pull_request_target/);
+});
+
 test('configured express-rate-limit middleware returns 429 and RateLimit headers', async () => {
   const backendRequire = createRequire(path.join(root, 'backend/package.json'));
   const express = backendRequire('express');

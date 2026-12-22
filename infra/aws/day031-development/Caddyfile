@@ -1,4 +1,7 @@
 {$API_HOSTNAME} {
 	encode zstd gzip
-	reverse_proxy backend:5000
+	reverse_proxy backend:5000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
 }
