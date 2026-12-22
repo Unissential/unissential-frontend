@@ -38,7 +38,8 @@ test('native TLS test uses runtime-random synthetic credentials', () => {
   assert.match(source, /import secrets/);
   assert.match(source, /password\s*=\s*secrets\.token_urlsafe\(32\)/);
   assert.doesNotMatch(source, /^PASSWORD\s*=/m);
-  assert.equal(  (source.match(/lgtm\[py\/clear-text-storage-sensitive-data\]/g) || []).length, 2);
+  assert.match(source, /os\.chmod\(password_file, 0o600\)/);
+  assert.match(source, /os\.chmod\(db_password_file, 0o600\)/);
 });
 
 test('backend trusts only private Caddy-style proxies and rate limits image/auth reads', () => {
