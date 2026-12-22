@@ -41,7 +41,8 @@ def main():
         data = temp / "data"
         password = secrets.token_urlsafe(32)
         password_file = temp / "password"
-        password_file.write_text(password + "\n", encoding="utf-8")
+        # Synthetic runtime-only credential: temporary directory is deleted after this test.
+        password_file.write_text(password + "\n", encoding="utf-8")  # codeql[py/clear-text-storage-sensitive-data]
         for prefix in ("ca", "wrong-ca"):
             command([
                 args.openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -120,7 +121,8 @@ def main():
             secret_directory = temp / "migration-secrets"
             secret_directory.mkdir()
             (secret_directory / "db-user").write_text("day031\n", encoding="utf-8")
-            (secret_directory / "db-password").write_text(password + "\n", encoding="utf-8")
+            # Synthetic runtime-only credential: temporary directory is deleted after this test.
+            (secret_directory / "db-password").write_text(password + "\n", encoding="utf-8")  # codeql[py/clear-text-storage-sensitive-data]
             loaded = command(
                 [args.node, "-e", "require(process.argv[1]).loadRuntimeSecrets();process.stdout.write(process.env.DATABASE_URL)",
                  ROOT / "backend" / "scripts" / "with-runtime-secrets.cjs"],
