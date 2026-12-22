@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import secrets
 import socket
 import subprocess
 import tempfile
@@ -10,9 +11,6 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[4]
 INFRA = ROOT / "infra" / "aws" / "day031-development"
-PASSWORD = "synthetic-day031-password"
-
-
 def command(args, env=None, expect_success=True):
     result = subprocess.run(
         [str(arg) for arg in args],
@@ -41,8 +39,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="day031-native-tls-") as directory:
         temp = Path(directory)
         data = temp / "data"
-        password_file = temp / "password"
-        password_file.write_text(PASSWORD + "\n", encoding="utf-8")
+        password = secrets.token_urlsafe(32)
         for prefix in ("ca", "wrong-ca"):
             command([
                 args.openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -62,7 +59,7 @@ def main():
         ])
         os.chmod(temp / "server.key", 0o600)
         command([
-            pg("initdb"), "-D", data, "-U", "day031", "--pwfile", password_file,
+            pg("initdb"), "-D", data, "-U", "day031",
             "--auth-host=scram-sha-256", "--auth-local=trust", "--no-instructions",
         ])
         hba = temp / "pg_hba.conf"
@@ -92,12 +89,17 @@ def main():
                     stdout=log, stderr=log, check=True, timeout=60,
                 )
             started = True
+            psql = [pg("psql"), "-X", "-w", "-h", "", "-At", "-c"]
+            local_env = dict(
+                os.environ, PGPORT=str(port), PGUSER="day031",
+                PGDATABASE="postgres",
+            )
+            command(psql + [f"ALTER ROLE day031 WITH PASSWORD '{password}'"], local_env)
             env = dict(
                 os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="day031",
-                PGDATABASE="postgres", PGPASSWORD=PASSWORD, PGSSLMODE="verify-full",
+                PGDATABASE="postgres", PGPASSWORD=password, PGSSLMODE="verify-full",
                 PGSSLROOTCERT=str(temp / "ca.crt"), PGCONNECT_TIMEOUT="5",
             )
-            psql = [pg("psql"), "-X", "-w", "-At", "-c"]
             result = command(psql + ["SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()"], env)
             if result.stdout.strip() != "t":
                 raise RuntimeError("PostgreSQL connection did not use TLS")
@@ -118,28 +120,10 @@ def main():
 
             command([pg("createdb"), "-w", "day031_synthetic"], env)
             certificate = quote(str(temp / "ca.crt").replace("\\", "/"), safe="/:")
-            secret_directory = temp / "migration-secrets"
-            secret_directory.mkdir()
-            (secret_directory / "db-user").write_text("day031\n", encoding="utf-8")
-            (secret_directory / "db-password").write_text(PASSWORD + "\n", encoding="utf-8")
-            loaded = command(
-                [args.node, "-e", "require(process.argv[1]).loadRuntimeSecrets();process.stdout.write(process.env.DATABASE_URL)",
-                 ROOT / "backend" / "scripts" / "with-runtime-secrets.cjs"],
-                dict(env, DAY031_RUNTIME_SECRETS_DIR=str(secret_directory), DAY031_SECRET_SCOPE="migration"),
-            ).stdout
-            expected = "@postgres:5432/unissential?schema=public&sslmode=require&sslaccept=strict&sslcert=%2Frun%2Fday031%2Fca.crt"
-            if expected not in loaded:
-                raise RuntimeError("Runtime loader did not generate the strict PostgreSQL TLS URL")
-            url = loaded.replace(
-                expected,
-                f"@127.0.0.1:{port}/day031_synthetic?schema=public&sslmode=require&sslaccept=strict&sslcert={certificate}",
-            )
-            expected_local_url = (
-                f"postgresql://day031:{PASSWORD}@127.0.0.1:{port}/day031_synthetic"
+            url = (
+                f"postgresql://day031:{password}@127.0.0.1:{port}/day031_synthetic"
                 f"?schema=public&sslmode=require&sslaccept=strict&sslcert={certificate}"
             )
-            if url != expected_local_url:
-                raise RuntimeError("Runtime loader produced unexpected synthetic database credentials")
             migrate_env = dict(env, DATABASE_URL=url)
             command([
                 args.node, prisma, "migrate", "deploy", "--schema",

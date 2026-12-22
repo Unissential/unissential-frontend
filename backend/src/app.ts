@@ -5,6 +5,7 @@ import routes from '@/routes';
 import { errorMiddleware, requestLogger } from '@/middleware';
 
 const app = express();
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 const clientUrl =
   process.env.CLIENT_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
 let parsedClientUrl: URL;

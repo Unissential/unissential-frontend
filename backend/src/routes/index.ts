@@ -45,6 +45,13 @@ const router = Router();
 // ==================== IMAGE ROUTES ====================
 const imageRouter = Router();
 let activeImageUploads = 0;
+const imageReadRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many image requests. Please try again later.' },
+});
 const imageUploadRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -93,7 +100,12 @@ imageRouter.post(
     }
   })
 );
-imageRouter.get('/images/:id', optionalSessionMiddleware, asyncHandler(ImageUploadController.get));
+imageRouter.get(
+  '/images/:id',
+  imageReadRateLimit,
+  optionalSessionMiddleware,
+  asyncHandler(ImageUploadController.get)
+);
 imageRouter.delete('/images/:id', authMiddleware, asyncHandler(ImageUploadController.delete));
 imageRouter.use(uploadFailureMiddleware);
 router.use('/uploads', imageRouter);
@@ -101,6 +113,13 @@ router.use('/uploads', imageRouter);
 // ==================== AUTH ROUTES ====================
 const authRouter = Router();
 
+const authReadRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many authentication requests. Please try again later.' },
+});
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -132,8 +151,13 @@ authRouter.post(
   validateRequest(resendVerificationSchema),
   asyncHandler(AuthController.resendVerification)
 );
-authRouter.get('/me', sessionMiddleware, asyncHandler(AuthController.getMe));
-authRouter.post('/logout', sessionMiddleware, asyncHandler(AuthController.logout));
+authRouter.get('/me', authReadRateLimit, sessionMiddleware, asyncHandler(AuthController.getMe));
+authRouter.post(
+  '/logout',
+  authReadRateLimit,
+  sessionMiddleware,
+  asyncHandler(AuthController.logout)
+);
 authRouter.put(
   '/profile',
   authMiddleware,

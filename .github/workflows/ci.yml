@@ -1,5 +1,8 @@
 name: CI - Code Quality & Build Validation
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, develop]
@@ -102,6 +105,115 @@ jobs:
         run: |
           "$(go env GOPATH)/bin/gitleaks" git --log-opts="--all" --redact --no-banner
 
+  integration:
+    name: Isolated PostgreSQL Integration
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TEST_DATABASE_URL: postgresql://day033:test-only-password@127.0.0.1:5432/unissential_test_day033_0123456789ab_migration
+      DATABASE_URL: postgresql://day033:test-only-password@127.0.0.1:5432/unissential_test_day033_0123456789ab_migration
+      JWT_SECRET: day033-synthetic-jwt-secret-with-at-least-32-random-characters
+      CLIENT_URL: http://127.0.0.1:3001
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:3001/api
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3001
+    services:
+      postgres:
+        image: postgres:16.11-alpine
+        env:
+          POSTGRES_USER: day033
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: unissential_test_day033_0123456789ab_migration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U day033 -d unissential_test_day033_0123456789ab_migration"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install locked dependencies
+        run: |
+          npm ci --include=dev
+          npm --prefix backend ci
+
+      - name: Apply all Prisma migrations
+        working-directory: backend
+        run: npx prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Build backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Run authentication and session integration
+        working-directory: backend
+        run: node --test tests/auth.integration.test.cjs
+
+      - name: Run messaging and Socket.IO integration
+        working-directory: backend
+        run: node --test tests/messaging.integration.test.cjs
+
+      - name: Run listing integration
+        working-directory: backend
+        run: node --test tests/listings.integration.test.cjs
+
+      - name: Run marketplace integration
+        working-directory: backend
+        run: node --test tests/marketplace.integration.test.cjs
+
+      - name: Run roommate integration
+        working-directory: backend
+        run: node --test tests/roommates.integration.test.cjs
+
+      - name: Run saved-resource integration
+        working-directory: backend
+        run: node --test tests/saved-resources.integration.test.cjs
+
+      - name: Run dashboard integration
+        working-directory: backend
+        run: node --test tests/dashboard.integration.test.cjs
+
+      - name: Run notification integration
+        working-directory: backend
+        run: node --test tests/notifications.integration.test.cjs
+
+      - name: Run image integration
+        working-directory: backend
+        run: node --test tests/image-association.integration.test.cjs
+
+      - name: Verify reverse-proxy IP handling
+        env:
+          TEST_DATABASE_URL: postgresql://day033:test-only-password@127.0.0.1:5432/unissential_test_day033_0123456789ab_migration
+          DATABASE_URL: postgresql://day033:test-only-password@127.0.0.1:5432/unissential_test_day033_0123456789ab_migration
+          JWT_SECRET: day033-synthetic-jwt-secret-with-at-least-32-random-characters
+          CLIENT_URL: http://127.0.0.1:3001
+        run: |
+          cat > /tmp/day033-caddy.Caddyfile <<'CADDY'
+          :8080 {
+            reverse_proxy 127.0.0.1:5000 {
+              header_up X-Forwarded-For {remote_host}
+              header_up X-Forwarded-Proto {scheme}
+            }
+          }
+          CADDY
+          docker run -d --network host --name day033-caddy \
+            -v /tmp/day033-caddy.Caddyfile:/etc/caddy/Caddyfile:ro \
+            caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 \
+            caddy run --config /etc/caddy/Caddyfile
+          node --test tests/caddy-proxy-integration.test.cjs
+
   # =====================
   # Build Success Notification
   # =====================
@@ -111,6 +223,7 @@ jobs:
     needs: [quality]
     if: always()
     permissions:
+      contents: read
       issues: write
 
     steps:
