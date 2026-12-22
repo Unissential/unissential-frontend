@@ -1,5 +1,8 @@
 name: CI - Code Quality & Build Validation
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, develop]
@@ -111,6 +114,7 @@ jobs:
     needs: [quality]
     if: always()
     permissions:
+      contents: read
       issues: write
 
     steps:
