@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import secrets
 import socket
 import subprocess
 import tempfile
@@ -10,9 +11,6 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[4]
 INFRA = ROOT / "infra" / "aws" / "day031-development"
-PASSWORD = "synthetic-day031-password"
-
-
 def command(args, env=None, expect_success=True):
     result = subprocess.run(
         [str(arg) for arg in args],
@@ -41,8 +39,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="day031-native-tls-") as directory:
         temp = Path(directory)
         data = temp / "data"
+        password = secrets.token_urlsafe(32)
         password_file = temp / "password"
-        password_file.write_text(PASSWORD + "\n", encoding="utf-8")
+        password_file.write_text(password + "\n", encoding="utf-8")
         for prefix in ("ca", "wrong-ca"):
             command([
                 args.openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -94,7 +93,7 @@ def main():
             started = True
             env = dict(
                 os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="day031",
-                PGDATABASE="postgres", PGPASSWORD=PASSWORD, PGSSLMODE="verify-full",
+                PGDATABASE="postgres", PGPASSWORD=password, PGSSLMODE="verify-full",
                 PGSSLROOTCERT=str(temp / "ca.crt"), PGCONNECT_TIMEOUT="5",
             )
             psql = [pg("psql"), "-X", "-w", "-At", "-c"]
@@ -121,7 +120,7 @@ def main():
             secret_directory = temp / "migration-secrets"
             secret_directory.mkdir()
             (secret_directory / "db-user").write_text("day031\n", encoding="utf-8")
-            (secret_directory / "db-password").write_text(PASSWORD + "\n", encoding="utf-8")
+            (secret_directory / "db-password").write_text(password + "\n", encoding="utf-8")
             loaded = command(
                 [args.node, "-e", "require(process.argv[1]).loadRuntimeSecrets();process.stdout.write(process.env.DATABASE_URL)",
                  ROOT / "backend" / "scripts" / "with-runtime-secrets.cjs"],
@@ -135,7 +134,7 @@ def main():
                 f"@127.0.0.1:{port}/day031_synthetic?schema=public&sslmode=require&sslaccept=strict&sslcert={certificate}",
             )
             expected_local_url = (
-                f"postgresql://day031:{PASSWORD}@127.0.0.1:{port}/day031_synthetic"
+                f"postgresql://day031:{password}@127.0.0.1:{port}/day031_synthetic"
                 f"?schema=public&sslmode=require&sslaccept=strict&sslcert={certificate}"
             )
             if url != expected_local_url:
