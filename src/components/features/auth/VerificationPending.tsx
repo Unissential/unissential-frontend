@@ -25,9 +25,11 @@ export function VerificationPending({ email, fullName, onResendClick }: Verifica
 
     try {
       await authService.resendVerification(email);
-      setResendMessage('✓ If verification is needed, an email will be sent.');
+      setResendMessage(
+        '✓ If eligible, an email will be sent. Wait at least 60 seconds between requests.'
+      );
     } catch (error) {
-      setResendMessage('Failed to resend email. Try again.');
+      setResendMessage('Failed to resend email. Wait at least 60 seconds before trying again.');
       console.error('Resend error:', error);
     } finally {
       setIsResending(false);
@@ -151,7 +153,7 @@ export function VerificationPending({ email, fullName, onResendClick }: Verifica
         animate={{ opacity: 1 }}
         transition={{ delay: 0.5 }}
       >
-        This link expires in 24 hours. If it expires, you can request a new one above.
+        This link expires in 24 hours. Wait at least 60 seconds between verification email requests.
       </motion.p>
     </motion.div>
   );

@@ -48,13 +48,14 @@ export class AuthService {
     const token = generateVerificationToken();
     const now = new Date();
     const password = await hashPassword(payload.password);
+    let created = false;
     try {
-      await prisma.$transaction(async (tx) => {
+      created = await prisma.$transaction(async (tx) => {
         const existing = await tx.user.findFirst({
           where: { email: { equals: payload.email, mode: 'insensitive' } },
           select: { id: true },
         });
-        if (existing) return;
+        if (existing) return false;
         await tx.user.create({
           data: {
             ...payload,
@@ -64,13 +65,14 @@ export class AuthService {
             verificationSentAt: now,
           },
         });
-        await sendVerificationEmail(payload.email, token);
+        return true;
       });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
         throw error;
       }
     }
+    if (created) await sendVerificationEmail(payload.email, token);
     return { message: GENERIC_SIGNUP_MESSAGE };
   }
 
@@ -127,11 +129,11 @@ export class AuthService {
     await assertEmailTransport();
     const token = generateVerificationToken();
     const now = new Date();
-    await prisma.$transaction(async (tx) => {
+    const recipient = await prisma.$transaction(async (tx) => {
       const user = await tx.user.findFirst({
         where: { email: { equals: email, mode: 'insensitive' } },
       });
-      if (!user || user.isVerified) return;
+      if (!user || user.isVerified) return null;
       const result = await tx.user.updateMany({
         where: {
           id: user.id,
@@ -147,8 +149,9 @@ export class AuthService {
           verificationSentAt: now,
         },
       });
-      if (result.count === 1) await sendVerificationEmail(user.email, token);
+      return result.count === 1 ? user.email : null;
     });
+    if (recipient) await sendVerificationEmail(recipient, token);
     return { message: GENERIC_RESEND_MESSAGE };
   }
 

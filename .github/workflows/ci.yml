@@ -159,7 +159,7 @@ jobs:
 
       - name: Run authentication and session integration
         working-directory: backend
-        run: node --test tests/auth.integration.test.cjs
+        run: node --test tests/auth.integration.test.cjs tests/auth-smtp.integration.test.cjs tests/auth-email.test.cjs tests/verification-email.test.cjs tests/disposable-postgres.test.cjs
 
       - name: Run messaging and Socket.IO integration
         working-directory: backend

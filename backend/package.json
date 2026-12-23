@@ -13,7 +13,7 @@
     "test:integration": "npm run build && node --test tests/marketplace.integration.test.cjs",
     "test:listings": "npm run build && node --test tests/listings.integration.test.cjs",
     "test:auth": "npm run build && node --test tests/auth.integration.test.cjs",
-    "test:email": "npm run build && node --test tests/verification-email.test.cjs",
+    "test:email": "npm run build && node --test tests/verification-email.test.cjs tests/auth-email.test.cjs",
     "test:runtime-secrets": "node --test tests/runtime-secrets.test.cjs",
     "test:roommates": "npm run build && node --test tests/roommates.integration.test.cjs",
     "test:saved-resources": "npm run build && node --test tests/saved-resources.integration.test.cjs",

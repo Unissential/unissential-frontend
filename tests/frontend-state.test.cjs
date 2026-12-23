@@ -61,6 +61,90 @@ function renderHook(hook, initialProps) {
   };
 }
 
+test('signup errors offer a generic verification recovery path', async () => {
+  const element =
+    (tag) =>
+    ({ children, initial, animate, transition, whileHover, whileTap, ...props }) =>
+      React.createElement(tag, props, children);
+  const input = () => null;
+  const { SignupForm } = loadHook('src/components/features/auth/SignupForm.tsx', {
+    'react-hook-form': {
+      useForm: () => ({
+        register: () => ({}),
+        handleSubmit: (callback) => (event) => {
+          event.preventDefault();
+          return callback({ email: 'student@example.edu', password: 'synthetic', fullName: 'Student' });
+        },
+        formState: { errors: {} },
+        control: {},
+      }),
+      useWatch: () => '',
+    },
+    '@hookform/resolvers/zod': { zodResolver: () => () => {} },
+    'framer-motion': { motion: { div: element('div'), p: element('p'), button: element('button'), svg: element('svg') } },
+    '@/lib/validation/auth': { signupSchema: {} },
+    './index': {
+      AuthInput: input,
+      PasswordInput: input,
+      AuthCard: ({ children }) => React.createElement('div', null, children),
+      VerificationPending: ({ email }) => React.createElement('p', null, `Recovery for ${email}`),
+    },
+    'lucide-react': { Mail: input, Lock: input, User: input, CheckCircle: input, AlertCircle: input },
+    'next/link': { __esModule: true, default: element('a') },
+    'next/navigation': { useRouter: () => ({}) },
+    '@/contexts/AuthContext': { useAuth: () => ({ signup: async () => { throw new Error('Signup failed'); } }) },
+    '@/contexts/ToastContext': { useToast: () => ({ addToast() {} }) },
+  });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(React.createElement(SignupForm)));
+    await act(async () => container.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+    assert.match(container.textContent, /Wait at least 60 seconds between requests/);
+    const recovery = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Request verification email');
+    assert.ok(recovery);
+    await act(async () => recovery.click());
+    assert.match(container.textContent, /Recovery for student@example\.edu/);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test('verification resend explains the cooldown after failure and on a generic success', async () => {
+  const element =
+    (tag) =>
+    ({ children, initial, animate, transition, whileHover, whileTap, ...props }) =>
+      React.createElement(tag, props, children);
+  let shouldFail = true;
+  const { VerificationPending } = loadHook('src/components/features/auth/VerificationPending.tsx', {
+    'framer-motion': { motion: { div: element('div'), p: element('p'), li: element('li'), button: element('button') } },
+    'lucide-react': { Mail: () => null, Loader: () => null },
+    '@/services/api/auth.service': {
+      authService: { resendVerification: async () => { if (shouldFail) throw new Error('synthetic'); } },
+    },
+  });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await act(async () => root.render(React.createElement(VerificationPending, { email: 'student@example.edu', fullName: 'Student' })));
+    assert.match(container.textContent, /Wait at least 60 seconds between verification email requests/);
+    await act(async () => container.querySelector('button').click());
+    assert.match(container.textContent, /Failed to resend email\. Wait at least 60 seconds before trying again/);
+    shouldFail = false;
+    await act(async () => container.querySelector('button').click());
+    assert.match(container.textContent, /If eligible, an email will be sent\. Wait at least 60 seconds between requests/);
+  } finally {
+    console.error = originalError;
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 test('global navigation is not duplicated on dashboard routes', () => {
   const { renderToStaticMarkup } = require('react-dom/server');
   let pathname = '/dashboard/messages';
