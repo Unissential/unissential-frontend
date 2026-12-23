@@ -6,19 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const nodemailer = require('nodemailer');
+const { assertDisposableDatabase } = require('./helpers/disposable-postgres.cjs');
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required');
-const database = new URL(databaseUrl);
-if (
-  database.protocol !== 'postgresql:' ||
-  database.hostname !== '127.0.0.1' ||
-  database.port !== '5432' ||
-  database.username !== 'day033' ||
-  database.pathname !== '/unissential_test_day033_0123456789ab_migration' ||
-  database.search || database.hash ||
-  process.env.CI !== 'true'
-) throw new Error('This test requires the dedicated GitHub Actions PostgreSQL service');
+assertDisposableDatabase(databaseUrl);
 
 process.env.DATABASE_URL = databaseUrl;
 process.env.NODE_ENV = 'test';
@@ -66,9 +57,11 @@ test('PostgreSQL 16 migrations, concurrent signup and resend, and SMTP recovery'
     }
     const token = (message) => new URL(message.text.match(/Verify your email address: (.+)/)[1]).searchParams.get('token');
 
-    await t.test('all six migrations are applied to PostgreSQL 16', async () => {
+    await t.test('all six migrations are applied to a supported PostgreSQL instance', async () => {
       const version = await prisma.$queryRaw`SHOW server_version_num`;
-      assert.equal(Math.floor(Number(version[0].server_version_num) / 10000), 16);
+      const major = Math.floor(Number(version[0].server_version_num) / 10000);
+      assert.ok(major >= 16);
+      if (process.env.CI === 'true') assert.equal(major, 16);
       const migrations = await prisma.$queryRaw`SELECT migration_name, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY migration_name`;
       const expected = fs.readdirSync(path.join(__dirname, '..', 'prisma', 'migrations'), { withFileTypes: true })
         .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();

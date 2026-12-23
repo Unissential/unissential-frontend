@@ -37,6 +37,8 @@ export function SignupForm() {
   const onSubmit = async (data: SignupFormData) => {
     setIsLoading(true);
     setError(null);
+    setVerificationEmail(data.email);
+    setVerificationName(data.fullName);
 
     try {
       // Extract university from email domain for now (could be improved with a select)
@@ -45,8 +47,6 @@ export function SignupForm() {
       await signup(data.email, data.password, data.fullName, emailDomain);
 
       // Show verification pending screen
-      setVerificationEmail(data.email);
-      setVerificationName(data.fullName);
       setIsWaitingVerification(true);
       addToast('If verification is needed, check your email for a link', 'success');
     } catch (err) {
@@ -79,7 +79,20 @@ export function SignupForm() {
           animate={{ opacity: 1, y: 0 }}
         >
           <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
-          <p className="text-sm text-red-700">{error}</p>
+          <div className="text-sm text-red-700">
+            <p>{error}</p>
+            <p>
+              If you already signed up or delivery failed, you can request a verification link. Wait
+              at least 60 seconds between requests.
+            </p>
+            <button
+              type="button"
+              className="underline"
+              onClick={() => setIsWaitingVerification(true)}
+            >
+              Request verification email
+            </button>
+          </div>
         </motion.div>
       )}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-1">
