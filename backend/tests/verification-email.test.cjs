@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
+const nodemailer = require('nodemailer');
 
 require('../dist/register-paths');
 const {
@@ -119,6 +120,40 @@ test('SES transport sends a verification email through the configured AWS identi
     assert.match(command.input.Content.Simple.Body.Html.Data, /Verify email/);
   } finally {
     SESv2Client.prototype.send = originalSend;
+    for (const key of Object.keys(process.env)) {
+      if (!(key in previous)) delete process.env[key];
+    }
+    Object.assign(process.env, previous);
+  }
+});
+
+test('SMTP verification links use the configured HTTPS frontend origin', async () => {
+  const previous = { ...process.env };
+  const originalTransport = nodemailer.createTransport;
+  let message;
+  process.env.NODE_ENV = 'production';
+  process.env.EMAIL_TRANSPORT = 'smtp';
+  process.env.SMTP_HOST = 'email-smtp.us-east-2.amazonaws.com';
+  process.env.SMTP_PORT = '587';
+  process.env.SMTP_SECURE = 'false';
+  process.env.SMTP_USER = 'synthetic-user';
+  process.env.SMTP_PASSWORD = 'synthetic-password';
+  process.env.EMAIL_FROM = 'noreply@example.test';
+  process.env.CLIENT_URL = 'https://development.example.test';
+  nodemailer.createTransport = () => ({
+    sendMail: async (value) => { message = value; },
+    close() {},
+  });
+  try {
+    await sendVerificationEmail('student@example.edu', 'synthetic-token');
+    const link = new URL(message.text.match(/Verify your email address: (.+)/)[1]);
+    assert.equal(link.origin, 'https://development.example.test');
+    assert.equal(link.pathname, '/verify-email');
+    assert.equal(link.searchParams.get('token'), 'synthetic-token');
+    process.env.CLIENT_URL = 'http://development.example.test';
+    await assert.rejects(assertEmailTransport(), /Email link origin is invalid/);
+  } finally {
+    nodemailer.createTransport = originalTransport;
     for (const key of Object.keys(process.env)) {
       if (!(key in previous)) delete process.env[key];
     }

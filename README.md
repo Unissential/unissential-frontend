@@ -27,6 +27,12 @@ for its identity, startup, shutdown and recovery. Do not initialize a new
 cluster over it. Set an existing private absolute `EMAIL_OUTBOX_DIR`, use
 `EMAIL_TRANSPORT=file` and store local uploads outside the repository.
 
+For SES SMTP, keep the regional endpoint and credentials in the protected backend
+configuration, and set `CLIENT_URL` to the exact frontend origin. Verification
+links use that origin and `/verify-email`. Signup and resend commit the token
+before sending; if delivery fails, use resend after its 60-second cooldown.
+Delivery is not queued automatically.
+
 ```powershell
 npm run dev
 npm --prefix backend run dev
