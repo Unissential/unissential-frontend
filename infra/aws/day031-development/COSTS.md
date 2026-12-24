@@ -14,6 +14,7 @@ Estimate date: 2026-12-18. USD list-price model for `us-east-2` / Linux, no cred
 - CloudWatch: one custom memory metric (`$0.30`), three standard alarms (about `$0.30`), 0.5 GiB log ingestion (about `$0.25`), and 1 GiB retained logs (about `$0.03`): `$0.88` modeled.
 - SNS: 20 email notifications; rounded to `$0.001`. Subscription must be confirmed.
 - EventBridge Scheduler: 44 schedule invocations (22 weekday starts + 22 stops) plus Lambda execution: rounded to `$0.001`; no free-tier allowance is used in the model.
+- Phase 1 keeps EC2 running until finalization or an authorized manual action; a prolonged bootstrap can exceed the 176-hour model. The two SSM associations and any related service charges are not separately modeled; confirm current Systems Manager pricing and account eligibility.
 - Amplify Hosting: one 10-minute build (`$0.10`), 1 GiB stored build output (`$0.023`), and 2 GiB data served (`$0.30`): `$0.423`. This is a usage allowance, not a fixed fee.
 - Internet data transfer out: 5 GiB from EC2 at an assumed `$0.09/GiB`: `$0.45`. This includes API/image response traffic; more egress scales linearly. Internet ingress is not charged in this estimate.
 - Cloudflare DNS update requests are modeled at `$0` on an existing zone/plan; paid Cloudflare plan costs are excluded.

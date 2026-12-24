@@ -17,16 +17,22 @@ Parameters:
     AllowedPattern: ^10\.\d{1,3}\.\d{1,3}\.\d{1,3}/\d{1,2}$
   ApiHostname:
     Type: String
-    AllowedPattern: ^dev-[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$
-    Description: A dev-prefixed dedicated API hostname; create its Cloudflare A record manually.
+    Default: dev-api.unissential.org
+    AllowedValues: [dev-api.unissential.org]
+    Description: Dedicated development API hostname.
   CloudflareZoneId:
     Type: String
     AllowedPattern: ^[a-f0-9]{32}$
-    Description: Zone containing only the dedicated development API record.
+    Description: Cloudflare zone ID for unissential.org.
   CloudflareRecordId:
     Type: String
-    AllowedPattern: ^[a-f0-9]{32}$
-    Description: Existing development-only A record ID. The updater refuses any other record.
+    Default: ""
+    AllowedPattern: ^([a-f0-9]{32})?$
+    Description: Required in finalized phase; existing dedicated development A record ID.
+  DeploymentPhase:
+    Type: String
+    Default: bootstrap
+    AllowedValues: [bootstrap, finalized]
   ClientOrigin:
     Type: String
     AllowedPattern: ^https://[a-zA-Z0-9.-]+$
@@ -42,7 +48,7 @@ Parameters:
   CloudflareSecretName:
     Type: String
     AllowedPattern: ^unissential/day031/[A-Za-z0-9-]+/cloudflare$
-    Description: Existing same-account secret name with api_token scoped to the development A record.
+    Description: Existing same-account secret name with a token scoped to the development zone.
   RepositoryUrl:
     Type: String
     Default: https://github.com/Unissential/unissential-frontend.git
@@ -70,6 +76,17 @@ Parameters:
   ImageAmi:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Rules:
+  FinalizedRequiresRecord:
+    RuleCondition: !Equals [!Ref DeploymentPhase, finalized]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref CloudflareRecordId, ""]]
+        AssertDescription: CloudflareRecordId is required for finalization.
+
+Conditions:
+  IsBootstrap: !Equals [!Ref DeploymentPhase, bootstrap]
+  IsFinalized: !Equals [!Ref DeploymentPhase, finalized]
 
 Resources:
   Vpc:
@@ -340,6 +357,15 @@ Resources:
                 Condition:
                   StringEquals:
                     cloudwatch:namespace: Unissential/Day031
+        - PolicyName: day031-schedule-read
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: scheduler:GetSchedule
+                Resource:
+                  - !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/unissential-day031-start-${AWS::StackName}
+                  - !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/unissential-day031-stop-${AWS::StackName}
       Tags:
         - Key: Project
           Value: Unissential-Day031
@@ -435,7 +461,7 @@ Resources:
           set -Eeuo pipefail
           exec > >(tee -a /var/log/day031-bootstrap.log | logger -t day031-bootstrap -s 2>/dev/console) 2>&1
 
-          dnf install -y docker git curl python3 awscli-2 amazon-cloudwatch-agent openssl iptables
+          dnf install -y docker git curl python3 awscli-2 amazon-cloudwatch-agent openssl iptables util-linux
           install -d -m 0755 /usr/local/lib/docker/cli-plugins
           curl --fail --location --retry 3 --silent --show-error \
             https://github.com/docker/compose/releases/download/v2.27.1/docker-compose-linux-x86_64 \
@@ -454,6 +480,7 @@ Resources:
 
           cat > /etc/unissential/compose.env <<'EOF'
           AWS_REGION=${AWS::Region}
+          STACK_NAME=${AWS::StackName}
           API_HOSTNAME=${ApiHostname}
           CLIENT_URL=${ClientOrigin}
           APP_SECRET_NAME=${AppSecretName}
@@ -464,7 +491,6 @@ Resources:
           LOG_GROUP=${LogGroup}
           CLOUDFLARE_SECRET_NAME=${CloudflareSecretName}
           CLOUDFLARE_ZONE_ID=${CloudflareZoneId}
-          CLOUDFLARE_RECORD_ID=${CloudflareRecordId}
           PUBLISH_ADDRESS=0.0.0.0
           HTTP_PORT=80
           HTTPS_PORT=443
@@ -486,6 +512,7 @@ Resources:
           Type=oneshot
           RemainAfterExit=yes
           ExecStartPre=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/imds-firewall.sh
+          ExecStartPre=/usr/bin/systemctl start day031-dns-update.service
           ExecStart=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/start.sh
           ExecStop=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/services-stop.sh
           ExecStopPost=/usr/bin/systemctl stop day031-credentials.service
@@ -493,6 +520,19 @@ Resources:
           TimeoutStopSec=900
           [Install]
           WantedBy=multi-user.target
+          EOF
+
+          cat > /etc/systemd/system/day031-finalize.service <<'EOF'
+          [Unit]
+          Description=Validate and finalize Day 031 development services
+          After=network-online.target docker.service
+          [Service]
+          Type=oneshot
+          EnvironmentFile=/etc/unissential/finalize.env
+          ExecStart=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py finalize ${!RECORD_ID}
+          ExecStopPost=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover
+          TimeoutStartSec=1500
+          TimeoutStopSec=1500
           EOF
 
           cat > /etc/systemd/system/day031-credentials.service <<'EOF'
@@ -519,6 +559,7 @@ Resources:
           [Service]
           Type=oneshot
           EnvironmentFile=/etc/unissential/compose.env
+          EnvironmentFile=/etc/unissential/dns.env
           ExecStart=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/dns_update.py
           User=root
           Group=root
@@ -559,9 +600,8 @@ Resources:
             -a fetch-config -m ec2 -c file:/etc/amazon-cloudwatch-agent/amazon-cloudwatch-agent.json -s
 
           systemctl daemon-reload
-          systemctl enable --now day031-dns-update.timer
-          systemctl enable unissential.service
-          systemctl start unissential.service
+          install -d -m 0755 /var/lib/unissential
+          touch /var/lib/unissential/bootstrap-ready
       Tags:
         - Key: Project
           Value: Unissential-Day031
@@ -729,8 +769,53 @@ Resources:
                   )
                   raise
 
+  BootstrapAssociation:
+    Type: AWS::SSM::Association
+    Condition: IsBootstrap
+    Properties:
+      Name: AWS-RunShellScript
+      Targets:
+        - Key: InstanceIds
+          Values: [!Ref DevelopmentInstance]
+      WaitForSuccessTimeoutSeconds: 7200
+      Parameters:
+        executionTimeout: ["6000"]
+        commands:
+          - |
+            set -eu
+            for attempt in $(seq 1 180); do
+              test -f /var/lib/unissential/bootstrap-ready && break
+              sleep 10
+            done
+            test -f /var/lib/unissential/bootstrap-ready
+            flock -x -w 1800 /run/lock/day031-finalize.lock python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py bootstrap
+
+  FinalizationAssociation:
+    Type: AWS::SSM::Association
+    Condition: IsFinalized
+    Properties:
+      Name: AWS-RunShellScript
+      Targets:
+        - Key: InstanceIds
+          Values: [!Ref DevelopmentInstance]
+      WaitForSuccessTimeoutSeconds: 4200
+      Parameters:
+        executionTimeout: ["3600"]
+        commands:
+          - !Sub |
+            set -eu
+            for attempt in $(seq 1 180); do
+              test -f /var/lib/unissential/bootstrap-ready && break
+              sleep 10
+            done
+            test -f /var/lib/unissential/bootstrap-ready
+            umask 077
+            printf 'RECORD_ID=%s\n' '${CloudflareRecordId}' > /etc/unissential/finalize.env
+            systemctl start day031-finalize.service
+
   StopFunctionPermission:
     Type: AWS::Lambda::Permission
+    Condition: IsFinalized
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref GracefulStopFunction
@@ -739,6 +824,8 @@ Resources:
 
   StartInstanceSchedule:
     Type: AWS::Scheduler::Schedule
+    Condition: IsFinalized
+    DependsOn: FinalizationAssociation
     Properties:
       Name: !Sub unissential-day031-start-${AWS::StackName}
       Description: Start the scheduled development EC2 instance in its configured time zone.
@@ -757,6 +844,8 @@ Resources:
 
   StopInstanceSchedule:
     Type: AWS::Scheduler::Schedule
+    Condition: IsFinalized
+    DependsOn: FinalizationAssociation
     Properties:
       Name: !Sub unissential-day031-stop-${AWS::StackName}
       Description: Backup and gracefully stop the development instance in its configured time zone.
@@ -880,6 +969,9 @@ Outputs:
   InstanceId:
     Description: Development-only EC2 instance ID.
     Value: !Ref DevelopmentInstance
+  InstancePublicIp:
+    Description: Public IPv4 at stack operation time; query EC2 again after a restart.
+    Value: !GetAtt DevelopmentInstance.PublicIp
   ApiHostname:
     Value: !Ref ApiHostname
   ImageBucketName:

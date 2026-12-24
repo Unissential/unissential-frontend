@@ -19,6 +19,8 @@ Defaults are weekdays 08:00–16:00 in `America/New_York`: 8 hours per weekday, 
 
 On boot, the host requires `/run` to be tmpfs, retrieves secrets into memory, and atomically writes root-owned, group-readable files in separate backend, migration and PostgreSQL directories. Directories are root-owned and non-writable by the workload groups; files are mounted read-only. `runtime.env` contains non-secret configuration only. The existing runtime loader builds the strict TLS database URL in each authorized process and loads backend JWT/SMTP settings; Docker configuration contains no secret values. The host then runs Prisma migrations, starts the backend and Caddy, and waits for `/api/ready`. Container logs are bounded. The stop command completes a `pg_dump`, checks the archive, uploads it and its SHA-256 file, then stops Caddy/backend/PostgreSQL. A failed backup prevents the scheduled EC2 stop.
 
+The default `bootstrap` phase leaves the instance running without starting the application, DNS timer or schedules. Its instance-targeted SSM association waits for user-data setup and disables those services. The `finalized` phase creates a separate SSM association; CloudFormation waits for that association to succeed before creating either schedule. It verifies the configured zone and DNS-only record against the instance's actual IP, starts the application, checks backend readiness and Caddy configuration, and requires a certificate-validated local HTTPS readiness request before enabling restart services. A systemd cleanup hook disables the services if finalization is interrupted. No phase parameter is embedded in EC2 user data, so a phase-only update does not require replacing the instance. Review the change set to confirm this before execution.
+
 PostgreSQL requires TLS and SCRAM for network connections; only its container-local Unix socket uses trust for initialization and administration. The backend and Prisma receive the CA and use `sslmode=require`, `sslaccept=strict` and the `postgres` hostname. Backups use `verify-full`. On each startup the host validates the certificate chain, `postgres` hostname, remaining validity (at least seven days), and key match. The server key is root-owned, mode 0440, and readable by the PostgreSQL group; it is not in the repository or image.
 
 The host broker obtains one-hour STS sessions for an image-only IAM role. Explicit denies prevent that role from other services and other S3 objects, including backups; it cannot assume another role. The backend's AWS SDK uses a read-only `credential_process` client over the dedicated Docker bridge. A fresh random token is written to the backend-only secret directory on each service start; the client sends it as a bearer token, and the broker compares it in constant time. The broker binds only the bridge gateway, caches temporary role credentials only in memory, and refreshes before expiry. The token and AWS credentials are not placed in environment files or images.
@@ -82,7 +84,9 @@ Replace the example account, region, instance ID, and function name. Add `ssm:Se
 
 ## DNS, HTTPS, WebSockets, and frontend behavior
 
-The template does **not** create or edit a DNS record. Before provisioning, create a new development-only Cloudflare `A` record (DNS-only, not proxied; a temporary `192.0.2.1` TEST-NET address is fine) and provide its zone and record IDs. Create a Cloudflare token with `Zone / DNS / Edit` scoped to that zone and put it in the external secret JSON key `api_token`. Cloudflare currently scopes this permission to a zone rather than one record; the updater additionally checks the exact record ID, type, and hostname before patching only its `content`.
+The template does **not** create a DNS record. In the `bootstrap` phase the record ID is empty and no application or DNS updater is enabled. After obtaining the instance's actual public IP, the owner creates the dedicated DNS-only `A` record and supplies its record ID in the `finalized` phase. An SSM association explicitly finalizes the existing instance; it does not rely on user data rerunning.
+
+Use the existing Cloudflare token with `Zone / DNS / Edit` scoped to the intended zone and store it in the external secret JSON key `api_token`. Cloudflare scopes this permission to a zone rather than one record. The updater checks that the configured zone is `unissential.org` and enforces the record ID, hostname `dev-api.unissential.org`, type and DNS-only status before patching only its `content`.
 
 The updater obtains the public address using IMDSv2 and runs at boot and every five minutes. Caddy obtains/renews HTTPS certificates for the dedicated hostname; Socket.IO uses the same hostname and `/api/socket.io`, with the existing client's automatic reconnect behavior. The frontend must be built with `NEXT_PUBLIC_API_URL=https://<development-hostname>/api`; the backend's `CLIENT_URL` must be the exact Amplify origin. Failed API fetches now return a clear unavailable state (`status: 0`) rather than a generic 500. The frontend remains hosted when the scheduled API is offline; writes fail visibly and should be retried after the backend returns.
 
@@ -106,9 +110,9 @@ The code review established same-site/cross-origin cookie, CORS and Socket.IO be
 
 ### Owner setup checklist (requires separate approval)
 
-- In `us-east-2`, select a dedicated development SES sender/domain and verify it using AWS's identity instructions. Check sending status, quotas, sandbox and the account's current SES pricing plan. Sandbox accounts can generally send only to verified recipients or the SES mailbox simulator; request production access separately if needed.
-- Only after authorization, create a dedicated SES SMTP identity with sender-scoped `ses:SendRawEmail`; store generated credentials through the approved Secrets Manager path, never in the repository or shell arguments. Configure the regional SMTP endpoint with STARTTLS on port 587 and the verified `EMAIL_FROM`.
-- After authorization, create a **new** DNS-only `dev-api.unissential.org` A record; do not modify an existing public record. Create a Cloudflare `Zone / DNS / Edit` token restricted to the relevant zone and store it outside the repository in the development secret. Cloudflare's permission is zone-wide, not record-only; the updater additionally checks the configured record ID, type and hostname.
+- The owner confirmed `unissential.org` verified in `us-east-2`, successful DKIM and an accepted SMTP simulator message using the dedicated SES credentials. Confirm current sending status, quotas, sandbox and pricing plan before deployment; production SES access and real inbox delivery have not been verified.
+- After authorization, enter the existing SES SMTP credentials through the approved Secrets Manager path, never in the repository or shell arguments. Use `email-smtp.us-east-2.amazonaws.com`, STARTTLS on port 587 and `noreply@unissential.org`.
+- After bootstrap is authorized and running, create a **new** DNS-only `dev-api.unissential.org` A record pointing to the actual development instance public IPv4; do not modify an existing public record. The owner has confirmed a zone-scoped `Zone / DNS / Edit` token is active. Its permission is zone-wide, not record-only.
 - Approve the isolated frontend origin and build configuration before changing Amplify. After deployment, check the exact HTTPS certificate, WSS, credentialed CORS, host-only cookie and reconnection behavior; no live check has been performed.
 
 ### Account readiness checks (read-only)
@@ -131,10 +135,10 @@ These actions require separate owner approval. They do not authorize resource cr
 
 1. **GitHub push protection:** In repository Settings > Code security and analysis, enable push protection and secret scanning if available. Review blocked pushes and secret alerts, confirm branch coverage and record the settings in the incident record. Do not bypass a finding.
 2. **Security incident:** Inventory all GitHub, AWS, database, SES, SMTP, Cloudflare and application credentials without exposing values. Establish which credentials are affected, then separately authorize and execute a controlled rotation and GitHub Support PR-ref cleanup. Preserve the incident OPEN until remediation is independently confirmed.
-3. **SES sender:** In `us-east-2`, verify a dedicated development sender or domain, then confirm sandbox quotas and the 200-email/24-hour and 1-email/second limits. Keep the sender separate from production. Request production access separately only if unverified recipients must be supported.
-4. **SES runtime credentials:** Create a dedicated SMTP credential only after sender verification and outside this repository. Use the regional SMTP endpoint, port 587, STARTTLS and the verified `EMAIL_FROM`; store the username/password in the development Secrets Manager app secret. Test delivery in sandbox or after separate production-access approval.
-5. **Cloudflare DNS:** Create a separate development-only, DNS-only `A` record for `dev-api.unissential.org`; do not modify any existing production record. Create a user or account token with Zone/DNS/Edit only for the relevant zone, with an owner-approved expiry and source/IP restriction if available. Store only the token in the external Cloudflare secret.
-6. **Runtime secret bundle:** Create only the three development Secrets Manager secrets named in this document. Generate a new database password, JWT secret, PostgreSQL CA/server credentials and Cloudflare token as separate secure values. Never put secret values in parameters, shell history, files or build arguments.
+3. **SES sender:** The owner confirmed the domain and DKIM are verified. Confirm current sandbox status and quotas; request production access separately only if unverified recipients must be supported.
+4. **SES runtime credentials:** After authorization, store the existing dedicated SMTP username/password in the development Secrets Manager app secret. Use the regional SMTP endpoint, port 587, STARTTLS and the verified `EMAIL_FROM`.
+5. **Cloudflare DNS:** After phase 1, create a separate development-only DNS-only `A` record for `dev-api.unissential.org` using the actual instance IP. Store the existing zone-scoped token in the external Cloudflare secret. Do not modify an existing record.
+6. **Runtime secret bundle:** After authorization create only the three development Secrets Manager secrets named in this document. Generate a new database password, JWT secret and PostgreSQL CA/server credentials; reuse the already configured dedicated SMTP credentials and Cloudflare token. Never put secret values in parameters, shell history, repository files or build arguments.
 7. **Budget reconciliation:** Reconcile the account's current plan/credits, individual credit expiration and the existing $15 budget scope in the AWS console. Confirm email subscribers and SNS/alert delivery. Treat $10.23, $11.37 and $24.53 as historical estimates, not the final account bill.
 8. **AWS provisioning approval:** Before provisioning, identify an immutable deployment commit, intended account and region, EC2 capacity quota, the exact development frontend origin, the Cloudflare record/zone IDs and the completed SES state. Authorize the first CloudFormation change set separately. Review IAM, ingress, S3, secrets, schedule and budget outputs before applying anything.
 
@@ -146,46 +150,86 @@ Create these three **new development-only** secrets in the stack's region before
 2. `unissential/day031/<stack-name>/jwt`: JSON key `JWT_SECRET` (random, at least 32 characters).
 3. `unissential/day031/<stack-name>/cloudflare`: JSON key `api_token` (zone-scoped DNS edit token).
 
-Use the Secrets Manager console or another approved secure secret-entry path; never pass secret values as CloudFormation parameters, shell arguments, or repository files. Existing application mail code uses SES SMTP, so create a dedicated SES SMTP identity with `ses:SendRawEmail` limited to the verified development sender identity, then store its generated SMTP username/password only in the app secret. SES sending is not granted to the EC2 role. The app secret is incomplete until those SMTP values are supplied.
+Use the Secrets Manager console or another approved secure secret-entry path; never pass secret values as CloudFormation parameters, shell arguments, or repository files. The owner has already configured a dedicated SES SMTP identity. After authorization, securely enter its existing SMTP username/password in the app secret; SES sending is not granted to the EC2 role. The app secret is incomplete until those values are supplied. The local DPAPI-protected Cloudflare token is not automatically transferred to AWS.
 
 Issue a server certificate for DNS SAN `postgres` from a private development CA. Keep the CA signing key offline and separate from the instance; store only the CA certificate, server certificate and server key in the app secret. Restrict secret access, audit it, and never commit keys. For an owner-approved renewal, first take and verify a backup, issue a replacement with the same SAN, and update the secret securely. If replacing the CA, first verify client support for a CA bundle and stage overlapping trust; do not remove the old trust until all connections have moved. Schedule a controlled restart, verify TLS, migrations, backup and application readiness, and retain a tested rollback secret version. This is a procedure, not a performed rotation.
 
 ## Owner provisioning sequence (not executed)
 
-1. Day 031 was merged and the verified clean `main` baseline was `87393e571e9f287fce1fa58d7f48cb0028c0052c`. These later preparation edits are not part of that commit. Recheck the target workspace and current `main` status, review and integrate any subsequent approved changes, and record the actual immutable 40-character deployment commit. Obtain separate explicit provisioning approval before any resource or DNS changes.
-2. Choose an AWS region/AZ where Linux `t3.small` is available; confirm EC2 vCPU quota, account budget alerts, SES sender/domain verification and production of SES SMTP credentials. Decide the API hostname and Amplify origin.
-3. Create a **new** Cloudflare DNS-only `A` record for the development API name. Create the zone-scoped token and the three Secrets Manager secrets above. Confirm the secret names exactly match the CloudFormation parameter patterns.
-4. Create the stack only after the owner has approved the integration and identified an immutable commit containing the reviewed deployment files. From the repository root in PowerShell, with AWS CLI configured for the intended account, use the following command and replace every `REPLACE_...` placeholder. This command is documentation only; it has not been run:
+1. Review and approve the two-phase implementation and an immutable commit containing it. Verify the AWS account, quota, budget, prerequisites, SSM access and current prices.
+2. Confirm the intended AWS account, Ohio AZ and EC2 quota, budget alerts, SES restrictions and an isolated same-site frontend origin. Obtain separate approval for provisioning, secret entry, DNS creation and the development deployment. Reconcile plan/credit restrictions and actual pricing.
+3. Create the three development-only secrets using secure entry, then review the first CloudFormation change set. Provision only the reviewed first phase. Wait for EC2 checks and obtain the actual running instance's public IPv4; stack completion alone does not establish bootstrap success.
+4. In Cloudflare, confirm the target name does not exist, then add a DNS-only `A` record named `dev-api` for that actual IPv4. Obtain its record ID. If the record already exists or the IP changes, stop and investigate rather than changing another record.
+5. Use the reviewed second-phase mechanism to install the exact zone/record ID on the existing host and enable the updater. Confirm SNS subscription and inspect bootstrap logs via CloudWatch or Session Manager; never open SSH or database ingress.
+6. Confirm the dedicated A record, HTTPS and `/api/ready`, then configure only the approved isolated development frontend. Verify image upload, permitted SES delivery, backup/checksum and isolated restore. Exercise graceful stop/start, DNS refresh and WebSocket reconnection; review IAM/firewall isolation and monitor charges.
 
-   ```powershell
-   $parameters = @(
-     "AvailabilityZone=us-east-2a",
-     "ApiHostname=dev-api.REPLACE_WITH_YOUR_DOMAIN",
-     "CloudflareZoneId=REPLACE_WITH_DEV_ZONE_ID",
-     "CloudflareRecordId=REPLACE_WITH_DEV_RECORD_ID",
-     "ClientOrigin=https://REPLACE_WITH_AMPLIFY_HOST",
-     "AppSecretName=unissential/day031/unissential-day031-development/app",
-     "JwtSecretName=unissential/day031/unissential-day031-development/jwt",
-     "CloudflareSecretName=unissential/day031/unissential-day031-development/cloudflare",
-     "RepositoryUrl=https://github.com/Unissential/unissential-frontend.git",
-     "RepositoryCommit=REPLACE_WITH_APPROVED_40_CHARACTER_COMMIT",
-     "ScheduleTimezone=America/New_York",
-     "StartSchedule=cron(0 8 ? * MON-FRI *)",
-     "StopSchedule=cron(0 16 ? * MON-FRI *)",
-     "NotificationEmail=REPLACE_WITH_ALERT_EMAIL"
-   )
-   aws cloudformation deploy `
-     --template-file .\infra\aws\day031-development\template.yaml `
-     --stack-name unissential-day031-development `
-     --region us-east-2 `
-     --capabilities CAPABILITY_IAM `
-     --parameter-overrides $parameters
-   ```
+For Day 035, all commands below are **owner-run only after separate authorization**. Run from a clean checkout of the approved immutable commit in PowerShell:
 
-   Confirm the AWS account and region before running. Do not include secret values in this command. The template creates a $15 monthly account budget alarm; it does not cap or stop charges.
-5. Confirm the SNS email subscription. Wait for stack completion and EC2 system checks; connect only with Session Manager. If bootstrap reports an error, inspect the Day 031 CloudWatch log and resolve it without opening SSH or database ingress.
-6. Confirm the exact dedicated A record now points to the instance, HTTPS and `/api/ready` work, then configure only the owner-approved isolated development frontend build to use the development API hostname. Do not repoint an existing production build; a production launch is a separate approval and release.
-7. Verify image upload, SES delivery, S3 backup object/checksum, and an isolated restore. Exercise the manual Lambda stop and EC2 start, then confirm application health, HTTPS, DNS refresh, and socket reconnection. Monitor CloudWatch and the account budget after the first full scheduled cycle.
+```powershell
+git status --short
+git rev-parse HEAD
+aws sts get-caller-identity --query Account --output text
+# Stop if the working tree is not approved or the account is not the intended account.
+$template = (Resolve-Path .\infra\aws\day031-development\template.yaml).Path
+aws cloudformation validate-template --region us-east-2 --template-body "file://$template"
+```
+
+Enter public identifiers and configuration only; never put credentials in these variables or command lines. Enter secrets separately in Secrets Manager as described above.
+
+```powershell
+$stack = 'unissential-day031-development'
+$commit = 'REPLACE_WITH_APPROVED_40_CHARACTER_COMMIT'
+$zone = 'REPLACE_WITH_VERIFIED_ZONE_ID'
+$origin = 'https://REPLACE_WITH_ISOLATED_SAME_SITE_FRONTEND'
+$alertEmail = 'REPLACE_WITH_ALERT_EMAIL'
+$parameters = @(
+  'DeploymentPhase=bootstrap',
+  'CloudflareRecordId=',
+  "CloudflareZoneId=$zone",
+  "ClientOrigin=$origin",
+  "AppSecretName=unissential/day031/$stack/app",
+  "JwtSecretName=unissential/day031/$stack/jwt",
+  "CloudflareSecretName=unissential/day031/$stack/cloudflare",
+  "RepositoryCommit=$commit",
+  "NotificationEmail=$alertEmail"
+)
+aws cloudformation deploy --region us-east-2 --stack-name $stack `
+  --template-file .\infra\aws\day031-development\template.yaml `
+  --capabilities CAPABILITY_IAM --parameter-overrides $parameters --no-execute-changeset
+```
+
+In CloudFormation, review and execute the proposed phase 1 change set only after approval. Confirm successful completion and SNS subscription. Obtain the actual IP without accessing any other instance:
+
+```powershell
+$instanceId = aws cloudformation describe-stacks --region us-east-2 --stack-name $stack --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue | [0]" --output text
+# Stop if the command failed or $instanceId is not the intended development instance.
+aws ec2 describe-instances --region us-east-2 --instance-ids $instanceId --query "Reservations[0].Instances[0].[State.Name,PublicIpAddress]" --output text
+```
+
+Stop if the instance is not running or has no public IPv4. Create only the new `dev-api.unissential.org` A record with that address and DNS-only status. Use the local Cloudflare helper's read-only `Verify` action to identify its record ID.
+
+```powershell
+$recordId = 'REPLACE_WITH_DEDICATED_RECORD_ID'
+aws cloudformation deploy --region us-east-2 --stack-name $stack `
+  --template-file .\infra\aws\day031-development\template.yaml `
+  --capabilities CAPABILITY_IAM `
+  --parameter-overrides 'DeploymentPhase=finalized' "CloudflareRecordId=$recordId" `
+  --no-execute-changeset
+```
+
+Review the phase 2 change set: stop if the EC2 instance, its network interface, or persistent volume would be replaced. Execute only after approval. Verify the same instance ID, SSM association success, schedule status, `/api/ready`, HTTPS, WSS, and DNS behavior after a stop/start. The output IP is a stack-operation snapshot; query EC2 again after a restart.
+
+To return to bootstrap, take and verify a database backup first, then review and execute the following change set. It removes the schedules and runs the bootstrap association to stop/disable application and DNS services without deleting the database directory or volume:
+
+```powershell
+aws cloudformation deploy --region us-east-2 --stack-name $stack `
+  --template-file .\infra\aws\day031-development\template.yaml `
+  --capabilities CAPABILITY_IAM `
+  --parameter-overrides 'DeploymentPhase=bootstrap' 'CloudflareRecordId=' `
+  --no-execute-changeset
+```
+
+For a failed or interrupted update, inspect CloudFormation and association status first; do not assume cleanup succeeded. Verify schedules are absent and both services disabled through SSM before retrying. Do not delete the stack or its retained EBS volume as a rollback shortcut. A subsequent finalization requires the record to match the instance's current IP. Automatic stack rollback, live IAM isolation, DNS propagation and certificate issuance remain unverified until separately authorized AWS testing.
 
 ## Local checks
 

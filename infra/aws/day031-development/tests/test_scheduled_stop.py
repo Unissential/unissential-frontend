@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cfnlint.decode import decode
+
 
 ROOT = Path(__file__).resolve().parents[4]
 TEMPLATE = ROOT / "infra" / "aws" / "day031-development" / "template.yaml"
@@ -52,8 +54,9 @@ class SchedulerStopTests(unittest.TestCase):
         fake_exceptions.ClientError = FakeClientError
         fake_botocore.exceptions = fake_exceptions
 
-        source = TEMPLATE.read_text(encoding="utf-8").split("        ZipFile: |\n", 1)[1]
-        source = source.split("\n\n  StopFunctionPermission:", 1)[0]
+        template, errors = decode(str(TEMPLATE))
+        self.assertFalse(errors)
+        source = template["Resources"]["GracefulStopFunction"]["Properties"]["Code"]["ZipFile"]
         namespace = {}
         with patch.dict(
             sys.modules,
