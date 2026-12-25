@@ -77,9 +77,9 @@ class SchedulerStopTests(unittest.TestCase):
 
         self.assertEqual(result, {"state": "stopping", "backup": "success"})
         self.assertEqual(calls["commands"][0]["Parameters"]["commands"], [
-            "sudo /usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"
+            "sudo /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh i-day031-test"
         ])
-        self.assertEqual(len(calls["stops"]), 1)
+        self.assertEqual(calls["stops"], [])
         self.assertEqual(calls["notifications"], [])
 
     def test_failed_backup_does_not_stop_and_sends_an_alert(self):
@@ -116,6 +116,9 @@ class SchedulerStopTests(unittest.TestCase):
         self.assertNotIn("runtime.env", stop_services)
         self.assertIn("com.docker.compose.project=unissential-day031", stop_services)
         self.assertIn("com.docker.compose.service=${service}", stop_services)
+        self.assertIn("flock -x -w 120", stop_script)
+        self.assertIn("aws ec2 stop-instances", stop_script)
+        self.assertIn("systemctl stop unissential.service", stop_script)
         self.assertIn("restore-scheduled-stop", stop_script)
 
     def test_lambda_restoration_is_locked_and_preserves_stop_status(self):
