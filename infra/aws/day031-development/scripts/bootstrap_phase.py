@@ -16,6 +16,8 @@ CONFIG = Path("/etc/unissential/compose.env")
 DNS_CONFIG = Path("/etc/unissential/dns.env")
 INFRA = Path("/opt/unissential/infra/aws/day031-development")
 SUCCESS_MARKER = Path("/run/unissential/finalization-complete")
+READY_TOKEN = Path("/run/day031-finalization-boot-id")
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 FINALIZED_RECORD = Path("/etc/unissential/finalized-record")
 RUNTIME_ENV = Path("/run/unissential/runtime.env")
 PHASE_STATE = Path("/var/lib/unissential/phase-state")
@@ -27,11 +29,8 @@ def run(*args, timeout=1200):
 
 
 def schedule_states(public, timeout=0):
-    stack = public["STACK_NAME"]
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,127}", stack):
-        raise ValueError("Invalid stack name")
+    names = schedule_names(public)
     deadline = time.monotonic() + timeout
-    names = [f"unissential-day031-{kind}-{stack}" for kind in ("start", "stop")]
     while True:
         states = []
         for name in names:
@@ -58,6 +57,63 @@ def schedule_states(public, timeout=0):
         time.sleep(5)
 
 
+def schedule_names(public):
+    stack = public["STACK_NAME"]
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,127}", stack):
+        raise ValueError("Invalid stack name")
+    return [f"unissential-day031-{kind}-{stack}" for kind in ("start", "stop")]
+
+
+def disable_schedules(public):
+    failures = []
+    fields = (
+        "Name", "GroupName", "State", "ScheduleExpression",
+        "ScheduleExpressionTimezone", "StartDate", "EndDate", "Description",
+        "KmsKeyArn", "Target", "FlexibleTimeWindow", "ActionAfterCompletion",
+    )
+    for name in schedule_names(public):
+        try:
+            get_result = subprocess.run(
+                ["aws", "scheduler", "get-schedule", "--region", public["AWS_REGION"],
+                 "--name", name, "--output", "json", "--no-cli-pager"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+            )
+            if get_result.returncode:
+                if b"ResourceNotFoundException" in get_result.stderr:
+                    continue
+                raise RuntimeError("Unable to read development schedule")
+            existing = json.loads(get_result.stdout)
+            if existing.get("State") == "DISABLED":
+                continue
+            update = {field: existing[field] for field in fields if field in existing}
+            update.update(Name=name, GroupName=existing.get("GroupName", "default"), State="DISABLED")
+            for required in ("ScheduleExpression", "Target", "FlexibleTimeWindow"):
+                if required not in update:
+                    raise ValueError("Schedule response is missing required configuration")
+            result = subprocess.run(
+                ["aws", "scheduler", "update-schedule", "--region", public["AWS_REGION"],
+                 "--cli-input-json", json.dumps(update, separators=(",", ":")),
+                 "--no-cli-pager"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+            )
+            if result.returncode:
+                raise RuntimeError("Unable to disable development schedule")
+        except Exception as error:
+            failures.append(error)
+    if failures:
+        raise RuntimeError("One or more development schedules could not be disabled") from failures[0]
+
+
+def postgres_running():
+    result = subprocess.run(
+        ["docker", "ps", "--quiet",
+         "--filter", "label=com.docker.compose.project=unissential-day031",
+         "--filter", "label=com.docker.compose.service=postgres"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True, timeout=30,
+    )
+    return bool(result.stdout.strip())
+
+
 def atomic_state(value):
     atomic_config(PHASE_STATE, value + "\n")
 
@@ -72,13 +128,25 @@ def deactivate():
         SUCCESS_MARKER.unlink(missing_ok=True)
     except OSError as error:
         failures.append(error)
+    try:
+        READY_TOKEN.unlink(missing_ok=True)
+    except OSError as error:
+        failures.append(error)
+    try:
+        disable_schedules(read_properties(CONFIG))
+    except Exception as error:
+        failures.append(error)
     commands = [
         ("systemctl", "disable", "day031-dns-update.timer"),
         ("systemctl", "stop", "day031-dns-update.timer"),
         ("systemctl", "stop", "day031-dns-update.service"),
     ]
     if RUNTIME_ENV.exists():
-        commands.append(("bash", str(INFRA / "scripts" / "backup.sh")))
+        try:
+            if postgres_running():
+                commands.append(("bash", str(INFRA / "scripts" / "backup.sh")))
+        except Exception as error:
+            failures.append(error)
     commands.extend([
         ("systemctl", "disable", "unissential.service"),
         ("systemctl", "stop", "unissential.service"),
@@ -140,7 +208,14 @@ def assert_service_start_allowed(service):
     except OSError as error:
         raise RuntimeError("Bootstrap phase state is unavailable") from error
     if state == "ready" and service in ("application", "dns"):
-        return
+        try:
+            if READY_TOKEN.read_text(encoding="ascii").strip() == BOOT_ID.read_text(
+                encoding="ascii"
+            ).strip():
+                return
+        except OSError as error:
+            raise RuntimeError("Finalization transition token is unavailable") from error
+        raise RuntimeError("Finalization transition token is stale")
     if state != "finalized" or not FINALIZED_RECORD.is_file():
         raise RuntimeError("Development service is not finalized")
     public = read_properties(CONFIG)
@@ -184,10 +259,15 @@ def finalize(record_id):
             )
         atomic_config(DNS_CONFIG, f"CLOUDFLARE_RECORD_ID={record_id}\n")
         atomic_config(FINALIZED_RECORD, record_id + "\n")
+        boot_id = BOOT_ID.read_text(encoding="ascii").strip()
+        if not boot_id:
+            raise RuntimeError("Current boot ID is unavailable")
+        atomic_config(READY_TOKEN, boot_id + "\n")
         atomic_state("ready")
         run("systemctl", "start", "unissential.service")
         check_readiness()
         atomic_state("finalized")
+        READY_TOKEN.unlink(missing_ok=True)
         run("systemctl", "enable", "unissential.service")
         run("systemctl", "enable", "--now", "day031-dns-update.timer")
         SUCCESS_MARKER.touch(mode=0o600)

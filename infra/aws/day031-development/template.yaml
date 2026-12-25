@@ -356,12 +356,14 @@ Resources:
                 Condition:
                   StringEquals:
                     cloudwatch:namespace: Unissential/Day031
-        - PolicyName: day031-schedule-read
+        - PolicyName: day031-schedule-control
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: scheduler:GetSchedule
+                Action:
+                  - scheduler:GetSchedule
+                  - scheduler:UpdateSchedule
                 Resource:
                   - !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/unissential-day031-start-${AWS::StackName}
                   - !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/unissential-day031-stop-${AWS::StackName}
@@ -530,7 +532,7 @@ Resources:
           Type=oneshot
           EnvironmentFile=/etc/unissential/finalize.env
           ExecStart=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py finalize ${!RECORD_ID}
-          ExecStopPost=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover
+          ExecStopPost=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover
           TimeoutStartSec=1500
           TimeoutStopSec=1500
           EOF
@@ -746,7 +748,7 @@ Resources:
                   command_id = ssm.send_command(
                       InstanceIds=[instance_id],
                       DocumentName="AWS-RunShellScript",
-                      Parameters={"commands": ["sudo /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"]},
+                      Parameters={"commands": ["sudo /usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"]},
                       TimeoutSeconds=840,
                       Comment="Day031 backup, graceful application shutdown, then stop",
                   )["Command"]["CommandId"]
@@ -794,7 +796,7 @@ Resources:
             if [ '${DeploymentPhase}' = 'finalized' ]; then
               umask 077
               printf 'RECORD_ID=%s\n' '${CloudflareRecordId}' > /etc/unissential/finalize.env
-              flock -x -w 120 /run/lock/day031-finalize.lock systemctl start day031-finalize.service
+              systemctl start day031-finalize.service
             else
               flock -x -w 120 /run/lock/day031-finalize.lock python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py bootstrap
             fi

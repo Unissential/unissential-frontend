@@ -77,7 +77,7 @@ class SchedulerStopTests(unittest.TestCase):
 
         self.assertEqual(result, {"state": "stopping", "backup": "success"})
         self.assertEqual(calls["commands"][0]["Parameters"]["commands"], [
-            "sudo /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"
+            "sudo /usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"
         ])
         self.assertEqual(len(calls["stops"]), 1)
         self.assertEqual(calls["notifications"], [])
@@ -103,6 +103,18 @@ class SchedulerStopTests(unittest.TestCase):
         self.assertIn("Default: cron(0 8 ? * MON-FRI *)", template)
         self.assertIn("Default: cron(0 16 ? * MON-FRI *)", template)
         self.assertIn("ScheduleExpressionTimezone: !Ref ScheduleTimezone", template)
+
+    def test_scheduled_stop_is_phase_gated_and_fresh_boot_cleanup_needs_no_runtime_env(self):
+        infra = TEMPLATE.parent
+        stop_script = (infra / "scripts" / "stop.sh").read_text(encoding="utf-8")
+        stop_services = (infra / "scripts" / "services-stop.sh").read_text(encoding="utf-8")
+        guard = stop_script.index("phase-state")
+        backup = stop_script.index("backup.sh")
+        self.assertLess(guard, backup)
+        self.assertIn('!= "finalized"', stop_script)
+        self.assertNotIn("runtime.env", stop_services)
+        self.assertIn("com.docker.compose.project=unissential-day031", stop_services)
+        self.assertIn("com.docker.compose.service=${service}", stop_services)
 
 
 if __name__ == "__main__":
