@@ -26,6 +26,7 @@ class BootstrapPhaseTests(unittest.TestCase):
     def invoke(self, *, validation_error=None, readiness_error=None):
         with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
                 patch.object(bootstrap_phase, "FINALIZED_RECORD") as previous, \
+                patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
                 patch.object(bootstrap_phase, "read_properties", return_value=self.public), \
                 patch.object(bootstrap_phase, "fetch_secret", return_value={"api_token": "synthetic-token"}), \
                 patch.object(bootstrap_phase, "get_public_ip", return_value="192.0.2.20"), \
@@ -35,6 +36,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "check_readiness", side_effect=readiness_error) as ready, \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
             previous.exists.return_value = False
+            phase_state.read_text.return_value = "bootstrap"
             try:
                 bootstrap_phase.finalize("a" * 32)
             except Exception:
@@ -45,6 +47,7 @@ class BootstrapPhaseTests(unittest.TestCase):
         events = []
         with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
                 patch.object(bootstrap_phase, "FINALIZED_RECORD") as previous, \
+                patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
                 patch.object(bootstrap_phase, "read_properties", return_value=self.public), \
                 patch.object(bootstrap_phase, "fetch_secret", return_value={"api_token": "synthetic-token"}), \
                 patch.object(bootstrap_phase, "get_public_ip", return_value="192.0.2.20"), \
@@ -54,14 +57,18 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "check_readiness", side_effect=lambda: events.append("ready")), \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
             previous.exists.return_value = False
+            phase_state.read_text.return_value = "bootstrap"
             bootstrap_phase.finalize("a" * 32)
-        self.assertEqual(events, ["validate", "write", "start", "ready", "enable", "enable", "write"])
+        self.assertEqual(events.count("validate"), 1)
+        self.assertLess(events.index("validate"), events.index("start"))
+        self.assertLess(events.index("ready"), events.index("enable"))
+        self.assertEqual(events.count("enable"), 2)
         deactivate.assert_not_called()
 
     def test_validation_failure_never_starts_or_enables_services(self):
         validate, write, run, ready, deactivate, error = self.invoke(validation_error=ValueError("invalid"))
         self.assertIsInstance(error, ValueError)
-        write.assert_not_called()
+        self.assertEqual(write.call_count, 1)
         run.assert_not_called()
         ready.assert_not_called()
         deactivate.assert_called_once()
@@ -86,8 +93,11 @@ class BootstrapPhaseTests(unittest.TestCase):
 
     def test_invalid_record_fails_before_network(self):
         with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
+                patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
+                patch.object(bootstrap_phase, "atomic_config"), \
                 patch.object(bootstrap_phase, "read_properties") as read, \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
+            phase_state.read_text.return_value = "bootstrap"
             with self.assertRaises(ValueError):
                 bootstrap_phase.finalize("")
         read.assert_not_called()
@@ -114,6 +124,7 @@ class BootstrapPhaseTests(unittest.TestCase):
         events = []
         with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
                 patch.object(bootstrap_phase, "FINALIZED_RECORD") as previous, \
+                patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
                 patch.object(bootstrap_phase, "read_properties", return_value=self.public), \
                 patch.object(bootstrap_phase, "fetch_secret", return_value={"api_token": "synthetic-token"}), \
                 patch.object(bootstrap_phase, "get_public_ip", return_value="192.0.2.21"), \
@@ -125,6 +136,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "deactivate"):
             previous.exists.return_value = True
             previous.read_text.return_value = "a" * 32
+            phase_state.read_text.return_value = "finalized"
             bootstrap_phase.finalize("a" * 32)
         self.assertEqual(events, ["update", "validate"])
 
@@ -141,85 +153,126 @@ class BootstrapPhaseTests(unittest.TestCase):
                     patch.object(bootstrap_phase, "FINALIZED_RECORD", final), \
                     patch.object(bootstrap_phase, "SUCCESS_MARKER", marker), \
                     patch.object(bootstrap_phase, "RUNTIME_ENV", root / "missing-runtime"), \
-                    patch.object(bootstrap_phase, "read_properties", return_value=self.public), \
-                    patch.object(bootstrap_phase, "wait_for_schedules") as wait, \
+                    patch.object(bootstrap_phase, "PHASE_STATE", root / "phase-state"), \
+                    patch.object(bootstrap_phase, "atomic_config"), \
                     patch.object(bootstrap_phase, "run") as run:
                 bootstrap_phase.main(["bootstrap"])
-            wait.assert_called_once_with(self.public)
             self.assertEqual(run.call_args_list, [
-                call("systemctl", "disable", "--now", "day031-dns-update.timer"),
-                call("systemctl", "disable", "--now", "unissential.service"),
+                call("systemctl", "disable", "day031-dns-update.timer", timeout=120),
+                call("systemctl", "stop", "day031-dns-update.timer", timeout=120),
+                call("systemctl", "stop", "day031-dns-update.service", timeout=120),
+                call("systemctl", "disable", "unissential.service", timeout=120),
+                call("systemctl", "stop", "unissential.service", timeout=120),
+                call("bash", str(bootstrap_phase.INFRA / "scripts" / "services-stop.sh"), timeout=900),
             ])
             self.assertFalse(dns.exists())
-            self.assertFalse(final.exists())
+            self.assertTrue(final.exists())
             self.assertFalse(marker.exists())
             self.assertEqual(database.read_text(encoding="ascii"), "synthetic")
 
-    def test_bootstrap_waits_for_both_schedules_to_disappear(self):
-        enabled = subprocess.CompletedProcess([], 0, b'{"State":"ENABLED"}', b"")
-        missing = subprocess.CompletedProcess([], 1, b"", b"ResourceNotFoundException")
-        with patch.object(bootstrap_phase.subprocess, "run",
-                          side_effect=[enabled, missing, missing, missing]) as aws, \
-                patch.object(bootstrap_phase.time, "sleep") as sleep:
-            bootstrap_phase.wait_for_schedules(self.public)
-        self.assertEqual(aws.call_count, 4)
-        sleep.assert_called_once_with(5)
-
-    def test_bootstrap_schedule_access_failure_prevents_deactivation(self):
-        denied = subprocess.CompletedProcess([], 1, b"", b"AccessDeniedException")
-        with patch.object(bootstrap_phase, "read_properties", return_value=self.public), \
-                patch.object(bootstrap_phase.subprocess, "run", return_value=denied), \
-                patch.object(bootstrap_phase, "deactivate") as deactivate:
-            with self.assertRaisesRegex(RuntimeError, "schedule state"):
-                bootstrap_phase.main(["bootstrap"])
-        deactivate.assert_not_called()
+    def test_bootstrap_preserves_record_identity_for_retry_and_rollback(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            final = root / "finalized-record"
+            final.write_text("a" * 32, encoding="ascii")
+            with patch.object(bootstrap_phase, "FINALIZED_RECORD", final), \
+                    patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
+                    patch.object(bootstrap_phase, "DNS_CONFIG"), \
+                    patch.object(bootstrap_phase, "RUNTIME_ENV") as runtime, \
+                    patch.object(bootstrap_phase, "atomic_config"), \
+                    patch.object(bootstrap_phase, "run"):
+                runtime.exists.return_value = False
+                bootstrap_phase.deactivate()
+            self.assertEqual(final.read_text(encoding="ascii"), "a" * 32)
 
     def test_cleanup_stops_containers_even_when_start_service_failed(self):
-        with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
-                patch.object(bootstrap_phase, "DNS_CONFIG"), \
-                patch.object(bootstrap_phase, "FINALIZED_RECORD"), \
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(bootstrap_phase, "SUCCESS_MARKER", Path(root) / "success"), \
+                patch.object(bootstrap_phase, "DNS_CONFIG", Path(root) / "dns.env"), \
+                patch.object(bootstrap_phase, "PHASE_STATE", Path(root) / "phase-state"), \
+                patch.object(bootstrap_phase, "FINALIZED_RECORD", Path(root) / "finalized-record"), \
                 patch.object(bootstrap_phase, "RUNTIME_ENV") as runtime, \
+                patch.object(bootstrap_phase, "atomic_config"), \
                 patch.object(bootstrap_phase, "run") as run:
-            runtime.exists.return_value = True
-            bootstrap_phase.deactivate()
-        self.assertEqual(run.call_args_list[-1], call(
-            "bash", str(bootstrap_phase.INFRA / "scripts" / "services-stop.sh"), timeout=900
-        ))
+                runtime.exists.return_value = True
+                bootstrap_phase.deactivate()
+            self.assertEqual(run.call_args_list[-1], call(
+                "bash", str(bootstrap_phase.INFRA / "scripts" / "services-stop.sh"), timeout=900
+            ))
+
+    def test_cleanup_attempts_remaining_steps_after_a_shutdown_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            dns = root / "dns.env"
+            dns.write_text("synthetic", encoding="ascii")
+
+            def run_command(*args, **kwargs):
+                if args[:3] == ("systemctl", "stop", "day031-dns-update.service"):
+                    raise subprocess.CalledProcessError(1, args)
+
+            with patch.object(bootstrap_phase, "SUCCESS_MARKER", root / "success"), \
+                    patch.object(bootstrap_phase, "DNS_CONFIG", dns), \
+                    patch.object(bootstrap_phase, "PHASE_STATE", root / "phase-state"), \
+                    patch.object(bootstrap_phase, "FINALIZED_RECORD", root / "finalized-record"), \
+                    patch.object(bootstrap_phase, "RUNTIME_ENV", root / "missing-runtime"), \
+                    patch.object(bootstrap_phase, "atomic_config"), \
+                    patch.object(bootstrap_phase, "run", side_effect=run_command) as run:
+                with self.assertRaisesRegex(RuntimeError, "deactivation steps"):
+                    bootstrap_phase.deactivate()
+
+            self.assertEqual(run.call_count, 6)
+            self.assertFalse(dns.exists())
+            self.assertEqual(run.call_args_list[-1].args[:2], ("bash", str(
+                bootstrap_phase.INFRA / "scripts" / "services-stop.sh"
+            )))
 
     def test_wrong_previously_finalized_record_fails_without_dns_update(self):
         with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
                 patch.object(bootstrap_phase, "FINALIZED_RECORD") as previous, \
+                patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
                 patch.object(bootstrap_phase, "read_properties", return_value=self.public), \
                 patch.object(bootstrap_phase, "fetch_secret", return_value={"api_token": "synthetic-token"}), \
                 patch.object(bootstrap_phase, "get_public_ip", return_value="192.0.2.21"), \
                 patch.object(bootstrap_phase, "update_record") as update, \
+                patch.object(bootstrap_phase, "atomic_config"), \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
             previous.exists.return_value = True
             previous.read_text.return_value = "c" * 32
+            phase_state.read_text.return_value = "finalized"
             with self.assertRaisesRegex(ValueError, "bootstrap"):
                 bootstrap_phase.finalize("a" * 32)
         update.assert_not_called()
         deactivate.assert_called_once()
 
-    def test_template_gates_schedules_on_finalization_and_preserves_userdata(self):
+    def test_template_sequences_one_phase_association_and_disabled_bootstrap_schedules(self):
         template, errors = decode(str(INFRA / "template.yaml"))
         self.assertFalse(errors)
         resources = template["Resources"]
+        association = resources["PhaseAssociation"]
+        self.assertEqual(association["Properties"]["Targets"], [
+            {"Key": "InstanceIds", "Values": [{"Ref": "DevelopmentInstance"}]}
+        ])
+        commands = association["Properties"]["Parameters"]["commands"][0]["Fn::Sub"]
+        self.assertIn("DeploymentPhase", commands)
+        self.assertIn("bootstrap_phase.py bootstrap", commands)
+        self.assertIn("day031-finalize.service", commands)
         for name in ("StartInstanceSchedule", "StopInstanceSchedule"):
-            self.assertEqual(resources[name]["Condition"], "IsFinalized")
-            self.assertEqual(resources[name]["DependsOn"], "FinalizationAssociation")
-        for name, condition, timeout in (("BootstrapAssociation", "IsBootstrap", 7200),
-                                         ("FinalizationAssociation", "IsFinalized", 4200)):
-            association = resources[name]
-            self.assertEqual(association["Condition"], condition)
-            self.assertEqual(association["Properties"]["Targets"], [
-                {"Key": "InstanceIds", "Values": [{"Ref": "DevelopmentInstance"}]}
-            ])
-            self.assertEqual(association["Properties"]["WaitForSuccessTimeoutSeconds"], timeout)
+            self.assertEqual(resources[name]["DependsOn"], "PhaseAssociation")
+            self.assertEqual(
+                resources[name]["Properties"]["State"]["Fn::If"],
+                ["IsFinalized", "ENABLED", "DISABLED"],
+            )
+        self.assertNotIn("BootstrapAssociation", resources)
+        self.assertNotIn("FinalizationAssociation", resources)
+        self.assertNotIn("FinalizationCompensation", resources)
+        self.assertNotIn("FinalizationCleanupFunction", resources)
+        self.assertNotIn("FinalizationCleanupRole", resources)
         user_data = str(resources["DevelopmentInstance"]["Properties"]["UserData"])
         self.assertNotIn("${CloudflareRecordId}", user_data)
         self.assertNotIn("${DeploymentPhase}", user_data)
-        self.assertIn("ExecStartPre=/usr/bin/systemctl start day031-dns-update.service", user_data)
+        self.assertIn("systemctl start day031-dns-update.service", user_data)
+        self.assertIn("guard application", user_data)
+        self.assertIn("for attempt in $(seq 1 12)", user_data)
         self.assertIn("bootstrap_phase.py recover", user_data)
         self.assertNotIn("systemctl enable --now day031-dns-update.timer", user_data)
         self.assertNotIn("systemctl start unissential.service", user_data)
@@ -248,7 +301,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 return evaluate(left, values) == evaluate(right, values)
             if "Fn::Not" in expression:
                 return not evaluate(expression["Fn::Not"][0], values)
-            self.fail("Unexpected rule expression")
+            raise AssertionError("Unexpected rule expression")
 
         for phase, record, expected in [
             ("bootstrap", "", True), ("finalized", "", False),

@@ -85,7 +85,6 @@ Rules:
         AssertDescription: CloudflareRecordId is required for finalization.
 
 Conditions:
-  IsBootstrap: !Equals [!Ref DeploymentPhase, bootstrap]
   IsFinalized: !Equals [!Ref DeploymentPhase, finalized]
 
 Resources:
@@ -511,8 +510,9 @@ Resources:
           [Service]
           Type=oneshot
           RemainAfterExit=yes
+          ExecStartPre=/bin/bash -c 'for attempt in $(seq 1 12); do /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py guard application && exit 0; sleep 30; done; exit 1'
           ExecStartPre=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/imds-firewall.sh
-          ExecStartPre=/usr/bin/systemctl start day031-dns-update.service
+          ExecStartPre=/bin/bash -c 'for attempt in $(seq 1 12); do /usr/bin/systemctl start day031-dns-update.service && exit 0; sleep 30; done; exit 1'
           ExecStart=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/start.sh
           ExecStop=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/services-stop.sh
           ExecStopPost=/usr/bin/systemctl stop day031-credentials.service
@@ -556,10 +556,12 @@ Resources:
           [Unit]
           Description=Update only the Day 031 development API DNS record
           After=network-online.target
+          StartLimitIntervalSec=0
           [Service]
           Type=oneshot
           EnvironmentFile=/etc/unissential/compose.env
           EnvironmentFile=/etc/unissential/dns.env
+          ExecStartPre=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py guard dns
           ExecStart=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/dns_update.py
           User=root
           Group=root
@@ -602,6 +604,8 @@ Resources:
           systemctl daemon-reload
           install -d -m 0755 /var/lib/unissential
           touch /var/lib/unissential/bootstrap-ready
+          printf 'bootstrap\n' > /var/lib/unissential/phase-state
+          chmod 0600 /var/lib/unissential/phase-state
       Tags:
         - Key: Project
           Value: Unissential-Day031
@@ -769,30 +773,8 @@ Resources:
                   )
                   raise
 
-  BootstrapAssociation:
+  PhaseAssociation:
     Type: AWS::SSM::Association
-    Condition: IsBootstrap
-    Properties:
-      Name: AWS-RunShellScript
-      Targets:
-        - Key: InstanceIds
-          Values: [!Ref DevelopmentInstance]
-      WaitForSuccessTimeoutSeconds: 7200
-      Parameters:
-        executionTimeout: ["6000"]
-        commands:
-          - |
-            set -eu
-            for attempt in $(seq 1 180); do
-              test -f /var/lib/unissential/bootstrap-ready && break
-              sleep 10
-            done
-            test -f /var/lib/unissential/bootstrap-ready
-            flock -x -w 1800 /run/lock/day031-finalize.lock python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py bootstrap
-
-  FinalizationAssociation:
-    Type: AWS::SSM::Association
-    Condition: IsFinalized
     Properties:
       Name: AWS-RunShellScript
       Targets:
@@ -809,13 +791,16 @@ Resources:
               sleep 10
             done
             test -f /var/lib/unissential/bootstrap-ready
-            umask 077
-            printf 'RECORD_ID=%s\n' '${CloudflareRecordId}' > /etc/unissential/finalize.env
-            systemctl start day031-finalize.service
+            if [ '${DeploymentPhase}' = 'finalized' ]; then
+              umask 077
+              printf 'RECORD_ID=%s\n' '${CloudflareRecordId}' > /etc/unissential/finalize.env
+              flock -x -w 120 /run/lock/day031-finalize.lock systemctl start day031-finalize.service
+            else
+              flock -x -w 120 /run/lock/day031-finalize.lock python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py bootstrap
+            fi
 
   StopFunctionPermission:
     Type: AWS::Lambda::Permission
-    Condition: IsFinalized
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref GracefulStopFunction
@@ -824,12 +809,11 @@ Resources:
 
   StartInstanceSchedule:
     Type: AWS::Scheduler::Schedule
-    Condition: IsFinalized
-    DependsOn: FinalizationAssociation
+    DependsOn: PhaseAssociation
     Properties:
       Name: !Sub unissential-day031-start-${AWS::StackName}
       Description: Start the scheduled development EC2 instance in its configured time zone.
-      State: ENABLED
+      State: !If [IsFinalized, ENABLED, DISABLED]
       ScheduleExpression: !Ref StartSchedule
       ScheduleExpressionTimezone: !Ref ScheduleTimezone
       FlexibleTimeWindow:
@@ -844,12 +828,11 @@ Resources:
 
   StopInstanceSchedule:
     Type: AWS::Scheduler::Schedule
-    Condition: IsFinalized
-    DependsOn: FinalizationAssociation
+    DependsOn: PhaseAssociation
     Properties:
       Name: !Sub unissential-day031-stop-${AWS::StackName}
       Description: Backup and gracefully stop the development instance in its configured time zone.
-      State: ENABLED
+      State: !If [IsFinalized, ENABLED, DISABLED]
       ScheduleExpression: !Ref StopSchedule
       ScheduleExpressionTimezone: !Ref ScheduleTimezone
       FlexibleTimeWindow:
