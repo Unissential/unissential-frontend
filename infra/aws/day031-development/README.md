@@ -7,7 +7,7 @@ This is a separate development-only stack. It does not modify the existing produ
 ## Architecture
 
 - One Linux/AMD64 `t3.small` in a dedicated VPC and public subnet. Its ephemeral public IPv4 is charged only while running; no Elastic IP, NAT gateway, SSH ingress, or database ingress is configured.
-- The launch template explicitly selects **standard** T3 CPU credit mode. The root EBS volume is encrypted `gp3`, 30 GiB, and survives an instance stop (and termination); database and Caddy state use that volume.
+- The launch template explicitly selects **standard** T3 CPU credit mode. The root EBS volume is encrypted `gp3`, 30 GiB, and survives an instance stop (and termination); database and Caddy state use that volume. `ImageAmi` is a required concrete AL2023 AMD64 AMI ID, not a mutable `/aws/service/ami-amazon-linux-latest` parameter.
 - Caddy accepts public HTTP/HTTPS and proxies Express and Socket.IO. PostgreSQL has no published port and is attached only to an internal Docker network. The backend can reach PostgreSQL and use outbound HTTPS/SES SMTP.
 - Images and database backups use separate S3 buckets with public access blocked, encryption, versioning, and lifecycle expiry. The backend assumes a separate image-only role; the host role retrieves the three named secrets, manages backup objects, reads/updates only its two named Scheduler resources, runs SSM, and can assume that image role.
 - Systems Manager Session Manager is the operator access path. IMDSv2 is required. CloudWatch receives host memory and bootstrap logs; alarms and the monthly budget publish to SNS.

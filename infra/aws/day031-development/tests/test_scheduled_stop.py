@@ -112,6 +112,7 @@ class SchedulerStopTests(unittest.TestCase):
         backup = stop_script.index("backup.sh")
         self.assertLess(guard, backup)
         self.assertIn('!= "finalized"', stop_script)
+        self.assertIn("stop-in-progress:", stop_script)
         self.assertNotIn("runtime.env", stop_services)
         self.assertIn("com.docker.compose.project=unissential-day031", stop_services)
         self.assertIn("com.docker.compose.service=${service}", stop_services)

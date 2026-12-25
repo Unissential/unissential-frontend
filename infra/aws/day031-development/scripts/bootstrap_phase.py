@@ -64,7 +64,7 @@ def schedule_names(public):
     return [f"unissential-day031-{kind}-{stack}" for kind in ("start", "stop")]
 
 
-def disable_schedules(public):
+def set_schedules_enabled(public, enabled):
     failures = []
     fields = (
         "Name", "GroupName", "State", "ScheduleExpression",
@@ -83,10 +83,11 @@ def disable_schedules(public):
                     continue
                 raise RuntimeError("Unable to read development schedule")
             existing = json.loads(get_result.stdout)
-            if existing.get("State") == "DISABLED":
+            desired = "ENABLED" if enabled else "DISABLED"
+            if existing.get("State") == desired:
                 continue
             update = {field: existing[field] for field in fields if field in existing}
-            update.update(Name=name, GroupName=existing.get("GroupName", "default"), State="DISABLED")
+            update.update(Name=name, GroupName=existing.get("GroupName", "default"), State=desired)
             for required in ("ScheduleExpression", "Target", "FlexibleTimeWindow"):
                 if required not in update:
                     raise ValueError("Schedule response is missing required configuration")
@@ -97,11 +98,20 @@ def disable_schedules(public):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
             )
             if result.returncode:
-                raise RuntimeError("Unable to disable development schedule")
+                raise RuntimeError(f"Unable to set development schedule {desired.lower()}")
         except Exception as error:
             failures.append(error)
     if failures:
-        raise RuntimeError("One or more development schedules could not be disabled") from failures[0]
+        action = "enabled" if enabled else "disabled"
+        raise RuntimeError(f"One or more development schedules could not be {action}") from failures[0]
+
+
+def disable_schedules(public):
+    set_schedules_enabled(public, False)
+
+
+def enable_schedules(public):
+    set_schedules_enabled(public, True)
 
 
 def postgres_running():
@@ -119,6 +129,12 @@ def atomic_state(value):
 
 
 def deactivate():
+    try:
+        state = PHASE_STATE.read_text(encoding="ascii").strip()
+    except OSError:
+        state = ""
+    if state.startswith("stop-in-progress:"):
+        raise RuntimeError("Scheduled shutdown must finish before phase changes")
     failures = []
     try:
         atomic_state("bootstrap")
@@ -267,6 +283,7 @@ def finalize(record_id):
         run("systemctl", "start", "unissential.service")
         check_readiness()
         atomic_state("finalized")
+        enable_schedules(public)
         READY_TOKEN.unlink(missing_ok=True)
         run("systemctl", "enable", "unissential.service")
         run("systemctl", "enable", "--now", "day031-dns-update.timer")
@@ -281,6 +298,35 @@ def recover():
         deactivate()
 
 
+def recover_scheduled_stop():
+    try:
+        state = PHASE_STATE.read_text(encoding="ascii").strip()
+    except OSError as error:
+        raise RuntimeError("Bootstrap phase state is unavailable") from error
+    if not state.startswith("stop-in-progress:"):
+        return
+    stopped_boot = state.partition(":")[2]
+    current_boot = BOOT_ID.read_text(encoding="ascii").strip()
+    if stopped_boot == current_boot:
+        raise RuntimeError("Scheduled stop has not completed")
+    atomic_state("finalized")
+
+
+def restore_scheduled_stop():
+    try:
+        state = PHASE_STATE.read_text(encoding="ascii").strip()
+    except OSError as error:
+        raise RuntimeError("Bootstrap phase state is unavailable") from error
+    if state.startswith("stop-in-progress:"):
+        atomic_state("finalized")
+        public = read_properties(CONFIG)
+        enable_schedules(public)
+        run("systemctl", "start", "unissential.service")
+        run("systemctl", "enable", "--now", "day031-dns-update.timer")
+    elif state != "finalized":
+        raise RuntimeError("Development phase changed during scheduled shutdown")
+
+
 def main(argv):
     if argv == ["bootstrap"]:
         deactivate()
@@ -288,6 +334,12 @@ def main(argv):
         finalize(argv[1])
     elif argv == ["recover"]:
         recover()
+    elif argv == ["recover-scheduled-stop"]:
+        recover_scheduled_stop()
+    elif argv == ["readiness"]:
+        check_readiness()
+    elif argv == ["restore-scheduled-stop"]:
+        restore_scheduled_stop()
     elif len(argv) == 2 and argv[0] == "guard":
         assert_service_start_allowed(argv[1])
     elif argv == ["rollback"]:
@@ -300,5 +352,6 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1:])
     except Exception as error:
-        print(f"Development bootstrap failed: {error.__class__.__name__}", file=sys.stderr)
+        message = str(error) if isinstance(error, (ValueError, RuntimeError, TimeoutError)) else error.__class__.__name__
+        print(f"Development bootstrap failed: {message}", file=sys.stderr)
         raise SystemExit(1)

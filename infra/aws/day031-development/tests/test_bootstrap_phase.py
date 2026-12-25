@@ -37,6 +37,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "atomic_config") as write, \
                 patch.object(bootstrap_phase, "run") as run, \
                 patch.object(bootstrap_phase, "check_readiness", side_effect=readiness_error) as ready, \
+                patch.object(bootstrap_phase, "enable_schedules"), \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
             previous.exists.return_value = False
             phase_state.read_text.return_value = "bootstrap"
@@ -61,6 +62,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "atomic_config", side_effect=lambda *a: events.append("write")), \
                 patch.object(bootstrap_phase, "run", side_effect=lambda *a, **k: events.append(a[1])), \
                 patch.object(bootstrap_phase, "check_readiness", side_effect=lambda: events.append("ready")), \
+                patch.object(bootstrap_phase, "enable_schedules", side_effect=lambda _public: events.append("schedule")), \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
             previous.exists.return_value = False
             phase_state.read_text.return_value = "bootstrap"
@@ -197,6 +199,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "atomic_config"), \
                 patch.object(bootstrap_phase, "run"), \
                 patch.object(bootstrap_phase, "check_readiness"), \
+                patch.object(bootstrap_phase, "enable_schedules"), \
                 patch.object(bootstrap_phase, "deactivate"):
             previous.exists.return_value = True
             previous.read_text.return_value = "a" * 32
@@ -402,6 +405,16 @@ class BootstrapPhaseTests(unittest.TestCase):
         self.assertEqual(len(statement["Resource"]), 2)
         self.assertTrue(all(resource["Fn::Sub"].endswith("-${AWS::StackName}")
                             for resource in statement["Resource"]))
+        pass_role = schedule_policy["PolicyDocument"]["Statement"][1]
+        self.assertEqual(pass_role["Action"], "iam:PassRole")
+        self.assertEqual(pass_role["Condition"]["StringEquals"]["iam:PassedToService"],
+                         "scheduler.amazonaws.com")
+        ami = template["Parameters"]["ImageAmi"]
+        self.assertEqual(ami["Type"], "AWS::EC2::Image::Id")
+        self.assertIn("ami-", ami["AllowedPattern"])
+        service = user_data
+        self.assertIn("Restart=on-failure", service)
+        self.assertIn("RestartSec=30", service)
 
     def test_template_conditionally_requires_a_valid_record(self):
         template, errors = decode(str(INFRA / "template.yaml"))

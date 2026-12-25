@@ -23,7 +23,8 @@ systemctl restart day031-credentials.service
 
 for attempt in $(seq 1 36); do
   if "${COMPOSE[@]}" exec -T backend curl --fail --silent --max-time 3 http://127.0.0.1:5000/api/ready >/dev/null; then
-    exit 0
+    python3 "${INFRA}/scripts/bootstrap_phase.py" readiness
+    exit $?
   fi
   sleep 5
 done
