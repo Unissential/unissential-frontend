@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cfnlint.decode import decode
+
 
 ROOT = Path(__file__).resolve().parents[4]
 TEMPLATE = ROOT / "infra" / "aws" / "day031-development" / "template.yaml"
@@ -52,8 +54,9 @@ class SchedulerStopTests(unittest.TestCase):
         fake_exceptions.ClientError = FakeClientError
         fake_botocore.exceptions = fake_exceptions
 
-        source = TEMPLATE.read_text(encoding="utf-8").split("        ZipFile: |\n", 1)[1]
-        source = source.split("\n\n  StopFunctionPermission:", 1)[0]
+        template, errors = decode(str(TEMPLATE))
+        self.assertFalse(errors)
+        source = template["Resources"]["GracefulStopFunction"]["Properties"]["Code"]["ZipFile"]
         namespace = {}
         with patch.dict(
             sys.modules,
@@ -74,7 +77,7 @@ class SchedulerStopTests(unittest.TestCase):
 
         self.assertEqual(result, {"state": "stopping", "backup": "success"})
         self.assertEqual(calls["commands"][0]["Parameters"]["commands"], [
-            "sudo /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"
+            "sudo /usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"
         ])
         self.assertEqual(len(calls["stops"]), 1)
         self.assertEqual(calls["notifications"], [])
@@ -100,6 +103,26 @@ class SchedulerStopTests(unittest.TestCase):
         self.assertIn("Default: cron(0 8 ? * MON-FRI *)", template)
         self.assertIn("Default: cron(0 16 ? * MON-FRI *)", template)
         self.assertIn("ScheduleExpressionTimezone: !Ref ScheduleTimezone", template)
+
+    def test_scheduled_stop_is_phase_gated_and_fresh_boot_cleanup_needs_no_runtime_env(self):
+        infra = TEMPLATE.parent
+        stop_script = (infra / "scripts" / "stop.sh").read_text(encoding="utf-8")
+        stop_services = (infra / "scripts" / "services-stop.sh").read_text(encoding="utf-8")
+        guard = stop_script.index("phase-state")
+        backup = stop_script.index("backup.sh")
+        self.assertLess(guard, backup)
+        self.assertIn('!= "finalized"', stop_script)
+        self.assertIn("stop-in-progress:", stop_script)
+        self.assertNotIn("runtime.env", stop_services)
+        self.assertIn("com.docker.compose.project=unissential-day031", stop_services)
+        self.assertIn("com.docker.compose.service=${service}", stop_services)
+        self.assertIn("restore-scheduled-stop", stop_script)
+
+    def test_lambda_restoration_is_locked_and_preserves_stop_status(self):
+        template = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("restore-scheduled-stop", template)
+        self.assertIn("flock -x -w 120 /run/lock/day031-finalize.lock", template)
+        self.assertIn("restoration ", template)
 
 
 if __name__ == "__main__":

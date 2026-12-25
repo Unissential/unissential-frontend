@@ -11,9 +11,20 @@ from ipaddress import IPv4Address
 
 API_ROOT = "https://api.cloudflare.com/client/v4"
 IMDS_ROOT = "http://169.254.169.254"
+DEVELOPMENT_HOSTNAME = "dev-api.unissential.org"
+DEVELOPMENT_ZONE = "unissential.org"
 
 
-def request_json(url, token, method="GET", body=None, opener=urllib.request.urlopen):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def cloudflare_open(request, timeout):
+    return urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout)
+
+
+def request_json(url, token, method="GET", body=None, opener=cloudflare_open):
     payload = None if body is None else json.dumps(body).encode("utf-8")
     request = urllib.request.Request(
         url,
@@ -48,7 +59,36 @@ def get_public_ip(opener=urllib.request.urlopen):
         return str(IPv4Address(response.read().decode("ascii").strip()))
 
 
-def update_record(zone_id, record_id, hostname, public_ip, token, opener=urllib.request.urlopen):
+def validate_zone(zone_id, token, opener):
+    zone = request_json(f"{API_ROOT}/zones/{zone_id}", token, opener=opener)
+    if zone.get("id") != zone_id or zone.get("name") != DEVELOPMENT_ZONE:
+        raise ValueError("Configured zone must match the development domain")
+
+
+def validate_initial_record(zone_id, record_id, public_ip, token, opener=cloudflare_open):
+    if (
+        not re.fullmatch(r"[a-f0-9]{32}", zone_id or "")
+        or not re.fullmatch(r"[a-f0-9]{32}", record_id or "")
+        or not token
+        or token == "REPLACE_ME"
+    ):
+        raise ValueError("Development DNS identifiers and token must be configured")
+    address = str(IPv4Address(public_ip))
+    validate_zone(zone_id, token, opener)
+    record = request_json(
+        f"{API_ROOT}/zones/{zone_id}/dns_records/{record_id}", token, opener=opener
+    )
+    if (
+        record.get("id") != record_id
+        or record.get("type") != "A"
+        or record.get("name") != DEVELOPMENT_HOSTNAME
+        or record.get("proxied") is not False
+        or record.get("content") != address
+    ):
+        raise ValueError("Development DNS record does not match the instance")
+
+
+def update_record(zone_id, record_id, hostname, public_ip, token, opener=cloudflare_open):
     if (
         not re.fullmatch(r"[a-f0-9]{32}", zone_id or "")
         or not re.fullmatch(r"[a-f0-9]{32}", record_id or "")
@@ -57,12 +97,10 @@ def update_record(zone_id, record_id, hostname, public_ip, token, opener=urllib.
         or token == "REPLACE_ME"
     ):
         raise ValueError("Development DNS identifiers and token must be configured")
-    if not re.fullmatch(
-        r"dev-[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
-        hostname,
-    ):
-        raise ValueError("API hostname must be a dev-prefixed fully qualified DNS name")
+    if hostname != DEVELOPMENT_HOSTNAME:
+        raise ValueError("API hostname must match the dedicated development hostname")
     address = str(IPv4Address(public_ip))
+    validate_zone(zone_id, token, opener)
     record_url = f"{API_ROOT}/zones/{zone_id}/dns_records/{record_id}"
     record = request_json(record_url, token, opener=opener)
     if record.get("id") != record_id or record.get("type") != "A" or record.get("name") != hostname:
@@ -83,6 +121,7 @@ def update_record(zone_id, record_id, hostname, public_ip, token, opener=urllib.
         or updated.get("name") != hostname
         or updated.get("type") != "A"
         or updated.get("content") != address
+        or updated.get("proxied") is not False
     ):
         raise RuntimeError("Cloudflare did not confirm the requested development DNS update")
     return True
