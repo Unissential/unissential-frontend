@@ -371,11 +371,18 @@ Resources:
               - Effect: Allow
                 Action: iam:PassRole
                 Resource:
-                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${AWS::StackName}-StartScheduleRole*
-                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${AWS::StackName}-StopScheduleRole*
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/day031-start-${AWS::AccountId}-${AWS::Region}
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/day031-stop-${AWS::AccountId}-${AWS::Region}
                 Condition:
                   StringEquals:
                     iam:PassedToService: scheduler.amazonaws.com
+        - PolicyName: day031-self-stop
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StopInstances
+                Resource: "*"
       Tags:
         - Key: Project
           Value: Unissential-Day031
@@ -521,8 +528,8 @@ Resources:
           [Service]
           Type=oneshot
           RemainAfterExit=yes
-          ExecStartPre=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py boot-recover
-          ExecStartPre=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover-scheduled-stop
+          ExecStartPre=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py boot-recover
+          ExecStartPre=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover-scheduled-stop
           ExecStartPre=/bin/bash -c 'for attempt in $(seq 1 12); do /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py guard application && exit 0; sleep 30; done; exit 1'
           ExecStartPre=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/imds-firewall.sh
           ExecStartPre=/bin/bash -c 'for attempt in $(seq 1 12); do /usr/bin/systemctl start day031-dns-update.service && exit 0; sleep 30; done; exit 1'
@@ -544,8 +551,8 @@ Resources:
           [Service]
           Type=oneshot
           EnvironmentFile=/etc/unissential/finalize.env
-          ExecStart=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py finalize ${!RECORD_ID}
-          ExecStopPost=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover
+          ExecStart=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py finalize ${!RECORD_ID}
+          ExecStopPost=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover
           TimeoutStartSec=1500
           TimeoutStopSec=1500
           EOF
@@ -677,6 +684,7 @@ Resources:
   StartScheduleRole:
     Type: AWS::IAM::Role
     Properties:
+      RoleName: !Sub day031-start-${AWS::AccountId}-${AWS::Region}
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -711,9 +719,6 @@ Resources:
               - Effect: Allow
                 Action: ec2:DescribeInstances
                 Resource: "*"
-              - Effect: Allow
-                Action: ec2:StopInstances
-                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${DevelopmentInstance}
               - Effect: Allow
                 Action: ssm:SendCommand
                 Resource:
@@ -784,21 +789,17 @@ Resources:
                   command_id = ssm.send_command(
                       InstanceIds=[instance_id],
                       DocumentName="AWS-RunShellScript",
-                      Parameters={"commands": ["sudo /usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh"]},
-                      TimeoutSeconds=840,
+                      Parameters={"commands": ["sudo /bin/bash /opt/unissential/infra/aws/day031-development/scripts/stop.sh " + instance_id]},
+                      TimeoutSeconds=600,
                       Comment="Day031 backup, graceful application shutdown, then stop",
                   )["Command"]["CommandId"]
-                  deadline = time.monotonic() + 840
+                  remaining_ms = context.get_remaining_time_in_millis() if context else 900000
+                  deadline = time.monotonic() + min(600, max(1, (remaining_ms - 120000) / 1000))
                   while time.monotonic() < deadline:
                       try:
                           result = ssm.get_command_invocation(CommandId=command_id, InstanceId=instance_id)
                           status = result["Status"]
                           if status == "Success":
-                              try:
-                                  ec2.stop_instances(InstanceIds=[instance_id])
-                              except Exception as stop_error:
-                                  restoration = restore()
-                                  raise RuntimeError("EC2 stop failed; restoration " + restoration) from stop_error
                               return {"state": "stopping", "backup": "success"}
                           if status in ("Cancelled", "TimedOut", "Failed"):
                               restoration = restore()
@@ -841,7 +842,7 @@ Resources:
               printf 'RECORD_ID=%s\n' '${CloudflareRecordId}' > /etc/unissential/finalize.env
               systemctl start day031-finalize.service
             else
-              flock -x -w 120 /run/lock/day031-finalize.lock python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py bootstrap
+              python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py bootstrap
             fi
 
   StopFunctionPermission:
@@ -892,6 +893,7 @@ Resources:
   StopScheduleRole:
     Type: AWS::IAM::Role
     Properties:
+      RoleName: !Sub day031-stop-${AWS::AccountId}-${AWS::Region}
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:

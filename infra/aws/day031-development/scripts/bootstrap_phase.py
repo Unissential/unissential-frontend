@@ -6,7 +6,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 from dns_update import get_public_ip, update_record, validate_initial_record
 from write_runtime_env import fetch_secret, read_properties
@@ -22,6 +28,7 @@ FINALIZED_RECORD = Path("/etc/unissential/finalized-record")
 RUNTIME_ENV = Path("/run/unissential/runtime.env")
 PHASE_STATE = Path("/var/lib/unissential/phase-state")
 SCHEDULE_WAIT_SECONDS = 30
+PHASE_LOCK = Path("/run/lock/day031-phase.lock")
 
 
 def run(*args, timeout=1200):
@@ -114,6 +121,20 @@ def enable_schedules(public):
     set_schedules_enabled(public, True)
 
 
+@contextmanager
+def phase_lock():
+    PHASE_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    if fcntl is None:
+        yield
+        return
+    with PHASE_LOCK.open("a", encoding="ascii") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
 def postgres_running():
     result = subprocess.run(
         ["docker", "ps", "--quiet",
@@ -137,6 +158,10 @@ def deactivate():
         raise RuntimeError("Scheduled shutdown must finish before phase changes")
     failures = []
     try:
+        disable_schedules(read_properties(CONFIG))
+    except Exception as error:
+        failures.append(error)
+    try:
         atomic_state("bootstrap")
     except Exception as error:
         failures.append(error)
@@ -147,10 +172,6 @@ def deactivate():
     try:
         READY_TOKEN.unlink(missing_ok=True)
     except OSError as error:
-        failures.append(error)
-    try:
-        disable_schedules(read_properties(CONFIG))
-    except Exception as error:
         failures.append(error)
     commands = [
         ("systemctl", "disable", "day031-dns-update.timer"),
@@ -295,7 +316,17 @@ def recover():
         state = PHASE_STATE.read_text(encoding="ascii").strip()
     except OSError:
         state = ""
-    if not SUCCESS_MARKER.exists() or state in ("ready", "finalizing"):
+    if state in ("finalizing", "ready") and not SUCCESS_MARKER.exists():
+        deactivate()
+        return
+    if state.startswith("stop-in-progress:"):
+        stopped_boot = state.partition(":")[2]
+        current_boot = BOOT_ID.read_text(encoding="ascii").strip()
+        if stopped_boot != current_boot:
+            atomic_state("finalized")
+            enable_schedules(read_properties(CONFIG))
+        return
+    if not SUCCESS_MARKER.exists():
         deactivate()
 
 
@@ -311,6 +342,7 @@ def recover_scheduled_stop():
     if stopped_boot == current_boot:
         raise RuntimeError("Scheduled stop has not completed")
     atomic_state("finalized")
+    enable_schedules(read_properties(CONFIG))
 
 
 def restore_scheduled_stop():
@@ -320,7 +352,7 @@ def restore_scheduled_stop():
             atomic_state("finalized")
             public = read_properties(CONFIG)
             run("systemctl", "reset-failed", "unissential.service")
-            run("systemctl", "start", "unissential.service")
+            run("systemctl", "restart", "unissential.service")
             check_readiness()
             enable_schedules(public)
             run("systemctl", "enable", "--now", "day031-dns-update.timer")
@@ -341,6 +373,18 @@ def boot_recover():
 
 
 def main(argv):
+    locked = argv in (
+        ["bootstrap"],
+        ["rollback"],
+        ["restore-scheduled-stop"],
+    ) or (len(argv) == 2 and argv[0] in ("finalize",))
+    if locked:
+        with phase_lock():
+            return main_unlocked(argv)
+    return main_unlocked(argv)
+
+
+def main_unlocked(argv):
     if argv == ["bootstrap"]:
         deactivate()
     elif len(argv) == 2 and argv[0] == "finalize":
