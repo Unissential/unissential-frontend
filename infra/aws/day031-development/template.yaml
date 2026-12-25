@@ -521,7 +521,8 @@ Resources:
           [Service]
           Type=oneshot
           RemainAfterExit=yes
-          ExecStartPre=/usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover-scheduled-stop
+          ExecStartPre=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py boot-recover
+          ExecStartPre=/usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py recover-scheduled-stop
           ExecStartPre=/bin/bash -c 'for attempt in $(seq 1 12); do /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py guard application && exit 0; sleep 30; done; exit 1'
           ExecStartPre=/bin/bash /opt/unissential/infra/aws/day031-development/scripts/imds-firewall.sh
           ExecStartPre=/bin/bash -c 'for attempt in $(seq 1 12); do /usr/bin/systemctl start day031-dns-update.service && exit 0; sleep 30; done; exit 1'
@@ -617,9 +618,9 @@ Resources:
 
           systemctl daemon-reload
           install -d -m 0755 /var/lib/unissential
-          touch /var/lib/unissential/bootstrap-ready
           printf 'bootstrap\n' > /var/lib/unissential/phase-state
           chmod 0600 /var/lib/unissential/phase-state
+          touch /var/lib/unissential/bootstrap-ready
       Tags:
         - Key: Project
           Value: Unissential-Day031
@@ -757,6 +758,29 @@ Resources:
                   state = ec2.describe_instances(InstanceIds=[instance_id])["Reservations"][0]["Instances"][0]["State"]["Name"]
                   if state in ("stopped", "stopping"):
                       return {"state": state, "backup": "not-needed"}
+                  def restore():
+                      command_id = ssm.send_command(
+                          InstanceIds=[instance_id],
+                          DocumentName="AWS-RunShellScript",
+                          Parameters={"commands": [
+                              "sudo /usr/bin/flock -x -w 120 /run/lock/day031-finalize.lock /usr/bin/python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py restore-scheduled-stop"
+                          ]},
+                          TimeoutSeconds=120,
+                      )["Command"]["CommandId"]
+                      deadline = time.monotonic() + 120
+                      while time.monotonic() < deadline:
+                          try:
+                              result = ssm.get_command_invocation(CommandId=command_id, InstanceId=instance_id)
+                              status = result["Status"]
+                              if status == "Success":
+                                  return "success"
+                              if status in ("Cancelled", "TimedOut", "Failed"):
+                                  return "failed:" + status
+                          except ClientError as error:
+                              if error.response.get("Error", {}).get("Code") != "InvocationDoesNotExist":
+                                  return "failed:" + error.response.get("Error", {}).get("Code", "SSM")
+                          time.sleep(5)
+                      return "timed-out"
                   command_id = ssm.send_command(
                       InstanceIds=[instance_id],
                       DocumentName="AWS-RunShellScript",
@@ -772,24 +796,20 @@ Resources:
                           if status == "Success":
                               try:
                                   ec2.stop_instances(InstanceIds=[instance_id])
-                              except Exception:
-                                  ssm.send_command(
-                                      InstanceIds=[instance_id],
-                                      DocumentName="AWS-RunShellScript",
-                                      Parameters={"commands": [
-                                          "sudo python3 /opt/unissential/infra/aws/day031-development/scripts/bootstrap_phase.py restore-scheduled-stop"
-                                      ]},
-                                      TimeoutSeconds=120,
-                                  )
-                                  raise
+                              except Exception as stop_error:
+                                  restoration = restore()
+                                  raise RuntimeError("EC2 stop failed; restoration " + restoration) from stop_error
                               return {"state": "stopping", "backup": "success"}
                           if status in ("Cancelled", "TimedOut", "Failed"):
-                              raise RuntimeError("Backup or graceful shutdown command failed: " + status)
+                              restoration = restore()
+                              raise RuntimeError("Backup or graceful shutdown command failed: " + status + "; restoration " + restoration)
                       except ClientError as error:
                           if error.response.get("Error", {}).get("Code") != "InvocationDoesNotExist":
-                              raise
+                              restoration = restore()
+                              raise RuntimeError("SSM polling failed; restoration " + restoration) from error
                       time.sleep(5)
-                  raise TimeoutError("Timed out waiting for backup and graceful shutdown")
+                  restoration = restore()
+                  raise TimeoutError("Timed out waiting for backup and graceful shutdown; restoration " + restoration)
               except Exception as error:
                   sns.publish(
                       TopicArn=os.environ["ALERT_TOPIC_ARN"],

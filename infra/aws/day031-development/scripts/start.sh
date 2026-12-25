@@ -23,11 +23,16 @@ systemctl restart day031-credentials.service
 
 for attempt in $(seq 1 36); do
   if "${COMPOSE[@]}" exec -T backend curl --fail --silent --max-time 3 http://127.0.0.1:5000/api/ready >/dev/null; then
-    python3 "${INFRA}/scripts/bootstrap_phase.py" readiness
-    exit $?
+    if python3 "${INFRA}/scripts/bootstrap_phase.py" readiness; then
+      exit 0
+    fi
+    bash "${INFRA}/scripts/services-stop.sh" || true
+    echo "HTTPS readiness validation failed" >&2
+    exit 1
   fi
   sleep 5
 done
 
 echo "Backend failed its database readiness check after startup" >&2
+bash "${INFRA}/scripts/services-stop.sh" || true
 exit 1

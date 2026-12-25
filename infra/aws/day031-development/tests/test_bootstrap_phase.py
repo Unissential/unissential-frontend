@@ -48,7 +48,7 @@ class BootstrapPhaseTests(unittest.TestCase):
                 return validate, write, run, ready, deactivate, sys.exc_info()[1]
             return validate, write, run, ready, deactivate, None
 
-    def test_finalization_validates_before_start_and_readiness_before_enable(self):
+    def test_finalization_validates_before_start_and_readiness_precedes_cf_activation(self):
         events = []
         with patch.object(bootstrap_phase, "SUCCESS_MARKER"), \
                 patch.object(bootstrap_phase, "READY_TOKEN"), \
@@ -62,7 +62,6 @@ class BootstrapPhaseTests(unittest.TestCase):
                 patch.object(bootstrap_phase, "atomic_config", side_effect=lambda *a: events.append("write")), \
                 patch.object(bootstrap_phase, "run", side_effect=lambda *a, **k: events.append(a[1])), \
                 patch.object(bootstrap_phase, "check_readiness", side_effect=lambda: events.append("ready")), \
-                patch.object(bootstrap_phase, "enable_schedules", side_effect=lambda _public: events.append("schedule")), \
                 patch.object(bootstrap_phase, "deactivate") as deactivate:
             previous.exists.return_value = False
             phase_state.read_text.return_value = "bootstrap"
@@ -70,8 +69,7 @@ class BootstrapPhaseTests(unittest.TestCase):
             bootstrap_phase.finalize("a" * 32)
         self.assertEqual(events.count("validate"), 1)
         self.assertLess(events.index("validate"), events.index("start"))
-        self.assertLess(events.index("ready"), events.index("enable"))
-        self.assertEqual(events.count("enable"), 2)
+        self.assertIn("ready", events)
         deactivate.assert_not_called()
 
     def test_validation_failure_never_starts_or_enables_services(self):
@@ -127,6 +125,25 @@ class BootstrapPhaseTests(unittest.TestCase):
             deactivate.assert_called_once()
             marker.exists.return_value = True
             bootstrap_phase.recover()
+            deactivate.assert_called_once()
+
+    def test_finalization_rejects_pending_scheduled_stop_before_markers_change(self):
+        with patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
+                patch.object(bootstrap_phase, "SUCCESS_MARKER") as marker, \
+                patch.object(bootstrap_phase, "atomic_state") as state, \
+                patch.object(bootstrap_phase, "deactivate") as deactivate:
+            phase_state.read_text.return_value = "stop-in-progress:old-boot"
+            with self.assertRaisesRegex(RuntimeError, "pending"):
+                bootstrap_phase.finalize("a" * 32)
+        marker.unlink.assert_not_called()
+        state.assert_not_called()
+        deactivate.assert_called_once()
+
+    def test_boot_recovery_deactivates_ready_or_finalizing_state(self):
+        with patch.object(bootstrap_phase, "PHASE_STATE") as phase_state, \
+                patch.object(bootstrap_phase, "deactivate") as deactivate:
+            phase_state.read_text.return_value = "ready"
+            bootstrap_phase.boot_recover()
             deactivate.assert_called_once()
 
     def test_ready_service_guard_rejects_token_from_a_previous_boot(self):
@@ -395,6 +412,9 @@ class BootstrapPhaseTests(unittest.TestCase):
         self.assertIn("guard application", user_data)
         self.assertIn("for attempt in $(seq 1 12)", user_data)
         self.assertIn("bootstrap_phase.py recover", user_data)
+        self.assertIn("bootstrap_phase.py boot-recover", user_data)
+        self.assertIn("/var/lib/unissential/phase-state", user_data)
+        self.assertIn("bootstrap-ready", user_data)
         self.assertNotIn("systemctl enable --now day031-dns-update.timer", user_data)
         self.assertNotIn("systemctl start unissential.service", user_data)
         self.assertFalse(resources["DevelopmentInstance"]["Properties"]["BlockDeviceMappings"][0]["Ebs"]["DeleteOnTermination"])

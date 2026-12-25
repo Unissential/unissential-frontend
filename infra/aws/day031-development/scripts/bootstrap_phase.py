@@ -234,15 +234,13 @@ def assert_service_start_allowed(service):
         raise RuntimeError("Finalization transition token is stale")
     if state != "finalized" or not FINALIZED_RECORD.is_file():
         raise RuntimeError("Development service is not finalized")
-    public = read_properties(CONFIG)
-    states = schedule_states(public, SCHEDULE_WAIT_SECONDS)
-    if any(state != "ENABLED" for state in states):
-        raise RuntimeError("Development schedules are not enabled")
 
 
 def finalize(record_id):
     try:
         starting_state = PHASE_STATE.read_text(encoding="ascii").strip()
+        if starting_state.startswith("stop-in-progress:"):
+            raise RuntimeError("Scheduled shutdown is pending; reject phase changes")
         SUCCESS_MARKER.unlink(missing_ok=True)
         atomic_state("finalizing")
         if not re.fullmatch(r"[a-f0-9]{32}", record_id or ""):
@@ -283,7 +281,6 @@ def finalize(record_id):
         run("systemctl", "start", "unissential.service")
         check_readiness()
         atomic_state("finalized")
-        enable_schedules(public)
         READY_TOKEN.unlink(missing_ok=True)
         run("systemctl", "enable", "unissential.service")
         run("systemctl", "enable", "--now", "day031-dns-update.timer")
@@ -294,7 +291,11 @@ def finalize(record_id):
 
 
 def recover():
-    if not SUCCESS_MARKER.exists():
+    try:
+        state = PHASE_STATE.read_text(encoding="ascii").strip()
+    except OSError:
+        state = ""
+    if not SUCCESS_MARKER.exists() or state in ("ready", "finalizing"):
         deactivate()
 
 
@@ -315,16 +316,28 @@ def recover_scheduled_stop():
 def restore_scheduled_stop():
     try:
         state = PHASE_STATE.read_text(encoding="ascii").strip()
-    except OSError as error:
-        raise RuntimeError("Bootstrap phase state is unavailable") from error
-    if state.startswith("stop-in-progress:"):
-        atomic_state("finalized")
-        public = read_properties(CONFIG)
-        enable_schedules(public)
-        run("systemctl", "start", "unissential.service")
-        run("systemctl", "enable", "--now", "day031-dns-update.timer")
-    elif state != "finalized":
-        raise RuntimeError("Development phase changed during scheduled shutdown")
+        if state.startswith("stop-in-progress:"):
+            atomic_state("finalized")
+            public = read_properties(CONFIG)
+            run("systemctl", "reset-failed", "unissential.service")
+            run("systemctl", "start", "unissential.service")
+            check_readiness()
+            enable_schedules(public)
+            run("systemctl", "enable", "--now", "day031-dns-update.timer")
+        elif state != "finalized":
+            raise RuntimeError("Development phase changed during scheduled shutdown")
+    except Exception:
+        deactivate()
+        raise
+
+
+def boot_recover():
+    try:
+        state = PHASE_STATE.read_text(encoding="ascii").strip()
+    except OSError:
+        state = ""
+    if state in ("ready", "finalizing"):
+        deactivate()
 
 
 def main(argv):
@@ -336,6 +349,8 @@ def main(argv):
         recover()
     elif argv == ["recover-scheduled-stop"]:
         recover_scheduled_stop()
+    elif argv == ["boot-recover"]:
+        boot_recover()
     elif argv == ["readiness"]:
         check_readiness()
     elif argv == ["restore-scheduled-stop"]:

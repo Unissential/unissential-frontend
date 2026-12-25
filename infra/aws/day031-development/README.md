@@ -176,12 +176,15 @@ aws cloudformation validate-template --region us-east-2 --template-body "file://
 
 Enter public identifiers and configuration only; never put credentials in these variables or command lines. Enter secrets separately in Secrets Manager as described above.
 
+Set `ami` to a concrete AL2023 AMD64 AMI ID obtained from an owner-approved EC2 image lookup in `us-east-2`; do not use a mutable SSM parameter or a placeholder.
+
 ```powershell
 $stack = 'unissential-day031-development'
 $commit = 'REPLACE_WITH_APPROVED_40_CHARACTER_COMMIT'
 $zone = 'REPLACE_WITH_VERIFIED_ZONE_ID'
 $origin = 'https://REPLACE_WITH_ISOLATED_SAME_SITE_FRONTEND'
 $alertEmail = 'REPLACE_WITH_ALERT_EMAIL'
+$ami = 'REPLACE_WITH_CONCRETE_AL2023_AMD64_AMI_ID'
 $parameters = @(
   'DeploymentPhase=bootstrap',
   'CloudflareRecordId=',
@@ -190,6 +193,7 @@ $parameters = @(
   "AppSecretName=unissential/day031/$stack/app",
   "JwtSecretName=unissential/day031/$stack/jwt",
   "CloudflareSecretName=unissential/day031/$stack/cloudflare",
+  "ImageAmi=$ami",
   "RepositoryCommit=$commit",
   "NotificationEmail=$alertEmail"
 )

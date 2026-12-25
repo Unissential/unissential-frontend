@@ -18,9 +18,7 @@ mv -f "${STATE}.tmp" "${STATE}"
 cleanup() {
   local status=$?
   if (( status != 0 )) && [[ "$(cat "${STATE}" 2>/dev/null || true)" == "stop-in-progress:${BOOT_ID}" ]]; then
-    printf 'finalized\n' > "${STATE}.tmp"
-    chmod 0600 "${STATE}.tmp"
-    mv -f "${STATE}.tmp" "${STATE}"
+    python3 "${INFRA}/scripts/bootstrap_phase.py" restore-scheduled-stop || true
   fi
   exit "${status}"
 }

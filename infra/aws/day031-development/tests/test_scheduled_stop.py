@@ -116,6 +116,13 @@ class SchedulerStopTests(unittest.TestCase):
         self.assertNotIn("runtime.env", stop_services)
         self.assertIn("com.docker.compose.project=unissential-day031", stop_services)
         self.assertIn("com.docker.compose.service=${service}", stop_services)
+        self.assertIn("restore-scheduled-stop", stop_script)
+
+    def test_lambda_restoration_is_locked_and_preserves_stop_status(self):
+        template = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("restore-scheduled-stop", template)
+        self.assertIn("flock -x -w 120 /run/lock/day031-finalize.lock", template)
+        self.assertIn("restoration ", template)
 
 
 if __name__ == "__main__":
