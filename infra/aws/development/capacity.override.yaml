@@ -1,0 +1,192 @@
+services:
+  fixtures:
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    network_mode: none
+    user: "0:0"
+    entrypoint: ["python3", "/test/capacity_fixtures.py"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - capacity_runtime:/scratch
+      - ./scripts:/scripts:ro
+      - ./tests:/test:ro
+    profiles: ["setup"]
+    mem_limit: 256m
+    cpus: 0.5
+    restart: "no"
+  broker:
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    user: "0:0"
+    entrypoint: ["python3", "/test/capacity_broker.py"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - capacity_runtime:/run/development:ro
+      - ./scripts:/scripts:ro
+      - ./tests:/test:ro
+    networks:
+      app:
+        ipv4_address: 172.29.231.1
+    mem_limit: 96m
+    cpus: 0.25
+    restart: "no"
+  postgres:
+    volumes: !override
+      - capacity_postgres:/var/lib/postgresql/data
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/secrets
+        read_only: true
+        volume:
+          subpath: unissential/postgres
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/tls
+        read_only: true
+        volume:
+          subpath: unissential/tls
+      - ./pg_hba.conf:/etc/postgresql/unissential-dev-pg_hba.conf:ro
+    command: !override
+      - postgres
+      - -c
+      - max_connections=25
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/run/development/tls/server.crt
+      - -c
+      - ssl_key_file=/run/development/tls/server.key
+      - -c
+      - hba_file=/etc/postgresql/unissential-dev-pg_hba.conf
+    logging:
+      driver: local
+      options: !reset null
+  migrate:
+    image: ${CAPACITY_MIGRATION_IMAGE:?CAPACITY_MIGRATION_IMAGE is required}
+    entrypoint: ["sh", "/test/capacity_migrate.sh"]
+    command: []
+    volumes: !override
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/secrets
+        read_only: true
+        volume:
+          subpath: unissential/migration
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/ca.crt
+        read_only: true
+        volume:
+          subpath: unissential/tls/ca.crt
+      - ./tests:/test:ro
+    logging:
+      driver: local
+      options: !reset null
+  backend:
+    volumes: !override
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/secrets
+        read_only: true
+        volume:
+          subpath: unissential/backend
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/ca.crt
+        read_only: true
+        volume:
+          subpath: unissential/tls/ca.crt
+      - ./scripts/aws-config:/run/development/aws-config:ro
+      - ./scripts/credential-client.cjs:/run/development/credential-client.cjs:ro
+    logging:
+      driver: local
+      options: !reset null
+  caddy:
+    environment:
+      API_HOSTNAME: development.test
+    ports: !override
+      - "127.0.0.1:${HTTPS_PORT:?HTTPS_PORT is required}:443"
+    volumes: !override
+      - ./tests/capacity.Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      app:
+        aliases: ["development.test"]
+    logging:
+      driver: local
+      options: !reset null
+  workload:
+    extends:
+      service: migrate
+    image: ${CAPACITY_MIGRATION_IMAGE:?CAPACITY_MIGRATION_IMAGE is required}
+    environment:
+      UNISSENTIAL_RUNTIME_SECRETS_DIR: /run/development/secrets
+      UNISSENTIAL_SECRET_SCOPE: migration
+    entrypoint: ["node", "/app/scripts/with-runtime-secrets.cjs", "node", "/test/capacity_workload.cjs"]
+    command: []
+    user: "0:0"
+    volumes:
+      - ./tests:/test:ro
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/backend
+        read_only: true
+        volume:
+          subpath: unissential/backend
+      - caddy_data:/caddy:ro
+    networks:
+      - app
+      - database
+    depends_on: !reset {}
+    profiles: ["workload"]
+    mem_limit: 320m
+    cpus: 1.0
+    restart: "no"
+  recovery:
+    image: postgres:16.11-alpine
+    entrypoint: ["sh", "/test/capacity_recovery.sh"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: unissential
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /run/development/ca.crt
+    volumes:
+      - ./tests:/test:ro
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/secrets
+        read_only: true
+        volume:
+          subpath: unissential/postgres
+      - type: volume
+        source: capacity_runtime
+        target: /run/development/ca.crt
+        read_only: true
+        volume:
+          subpath: unissential/tls/ca.crt
+    tmpfs:
+      - /tmp:size=128m
+    networks:
+      - database
+    profiles: ["recovery"]
+    mem_limit: 256m
+    cpus: 1.0
+    restart: "no"
+networks:
+  app:
+    internal: true
+    driver_opts: !reset {}
+    ipam:
+      config: !override
+        - subnet: 172.29.231.0/24
+          gateway: 172.29.231.254
+volumes:
+  capacity_postgres:
+  capacity_runtime:

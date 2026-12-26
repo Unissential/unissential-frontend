@@ -32,14 +32,14 @@ test('URL validation regex rejects whitespace and malformed hosts without ReDoS-
 
 test('native TLS test uses runtime-random synthetic credentials', () => {
   const source = fs.readFileSync(
-    path.join(root, 'infra/aws/day031-development/tests/run_native_tls.py'),
+    path.join(root, 'infra/aws/development/tests/run_native_tls.py'),
     'utf8'
   );
   assert.match(source, /import secrets/);
   assert.match(source, /password\s*=\s*secrets\.token_urlsafe\(32\)/);
   assert.doesNotMatch(source, /^PASSWORD\s*=/m);
   assert.doesNotMatch(source, /--pwfile|write_text\(password|write_text\(.*db-password/);
-  assert.match(source, /ALTER ROLE day031 WITH PASSWORD/);
+  assert.match(source, /ALTER ROLE development WITH PASSWORD/);
 });
 
 test('backend trusts only private Caddy-style proxies and rate limits image/auth reads', () => {

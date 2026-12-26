@@ -1,0 +1,2 @@
+[profile unissential-dev-image]
+credential_process = node /run/development/credential-client.cjs

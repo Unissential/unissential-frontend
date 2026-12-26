@@ -101,14 +101,36 @@ Real S3, SES, AWS networking and deployed TLS have not been verified by local
 tests. Socket presence, socket fanout and rate limiting are single-instance
 and require a shared design before multi-instance deployment.
 
-## Day 032 deployment preparation status
+## Repository structure
+
+- `src/` and `app/` contain the Next.js frontend.
+- `backend/src/` contains the Express, Prisma and Socket.IO API.
+- `backend/prisma/migrations/` contains the historical migration ledger; do not rewrite migration bytes.
+- `infra/aws/development/` contains the isolated AWS development API implementation.
+- `infra/aws/archived/database-network/` contains the historical database and networking candidate.
+- `infra/aws/archived/single-node-candidate/` contains the historical single-node deployment candidate.
+- `tests/` contains frontend checks.
+- `backend/tests/` contains backend unit and integration checks.
+
+## Deployment architecture
+
+The development frontend is `https://dev.unissential.org`. The development API
+is `https://dev-api.unissential.org`. A dedicated AWS development stack uses
+`unissential-development`, with development resources named using
+`unissential-dev-*` where supported.
+
+The development template is in [infra/aws/development/template.yaml](./infra/aws/development/template.yaml).
+It does not activate deployment workflows, create AWS resources, change DNS or
+create runtime secrets by itself.
+
+## Verified implementation status
 
 The isolated Ubuntu 24.04 capacity run with 2 vCPUs and 1.9 GiB usable RAM passed:
-all six migrations, synthetic backup/recovery, 200 concurrent-workload requests,
-Socket.IO startup, and container restart without OOM events. The measured peak
-sampled container aggregate was 216.8 MiB. On this evidence,
-`t3.small` is suitable for the tested synthetic development workload only;
-actual EC2 performance remains unverified.
+all historical migrations, synthetic backup/recovery, 200 concurrent-workload
+requests, Socket.IO startup, and container restart without OOM events. The
+measured peak sampled container aggregate was 216.8 MiB. This supports
+`t3.small` for the documented synthetic development workload only; actual EC2
+performance remains unverified.
 
 The browser/cookie/WSS synthetic test passed, but live HTTPS, DNS and reconnect
 behavior remain unverified. Live AWS IAM/firewall isolation remains unverified.
