@@ -423,11 +423,10 @@ class BootstrapPhaseTests(unittest.TestCase):
         statement = schedule_policy["PolicyDocument"]["Statement"][0]
         self.assertEqual(statement["Action"], ["scheduler:GetSchedule", "scheduler:UpdateSchedule"])
         self.assertEqual(len(statement["Resource"]), 2)
-        self.assertTrue(all(
-            "/unissential-dev-start" in str(resource) or
-            "/unissential-dev-stop" in str(resource)
-            for resource in statement["Resource"]
-        ))
+        self.assertEqual(statement["Resource"], [
+            {"Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/unissential-dev-start"},
+            {"Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/unissential-dev-stop"},
+        ])
         pass_role = schedule_policy["PolicyDocument"]["Statement"][1]
         self.assertEqual(pass_role["Action"], "iam:PassRole")
         self.assertEqual(pass_role["Condition"]["StringEquals"]["iam:PassedToService"],
