@@ -6,12 +6,10 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { validateInstanceArchitecture } = require('../scripts/validate-ec2-instance.cjs');
 
-const root = path.resolve(__dirname, '..', '..', '..', '..');
+const root = path.resolve(__dirname, '..', '..', '..', '..', '..');
+const candidate = path.join(root, 'infra', 'aws', 'archived', 'single-node-candidate');
 const workflowTemplatePath = path.join(
-  root,
-  'infra',
-  'aws',
-  'day030-single-node',
+  candidate,
   'workflow-template',
   'deploy-aws.yml'
 );
@@ -52,7 +50,7 @@ test('CI database health check uses the configured database and authenticates a 
 
 test('CloudFormation requires an alarm topic and wires both alarm actions', () => {
   const template = fs.readFileSync(
-    path.join(root, 'infra', 'aws', 'day030-single-node', 'template.yaml'),
+    path.join(candidate, 'template.yaml'),
     'utf8'
   );
   assert.match(template, /AlarmNotificationTopicArn:\s*\n\s+Type: String/);
@@ -82,7 +80,7 @@ test('production readiness requires a real SNS topic and confirmed subscription'
 test('production deployment retains explicit main guard and environment-scoped OIDC', () => {
   const workflow = fs.readFileSync(workflowTemplatePath, 'utf8');
   const template = fs.readFileSync(
-    path.join(root, 'infra', 'aws', 'day030-single-node', 'template.yaml'),
+    path.join(candidate, 'template.yaml'),
     'utf8'
   );
   assert.match(workflow, /workflow_dispatch:/);
@@ -104,8 +102,8 @@ test('AWS deployment template is inactive and no active workflow can assume its 
     /aws-actions\/configure-aws-credentials/,
     /AWS_DEPLOY_ROLE_ARN/,
     /id-token:\s*write/,
-    /infra\/aws\/day030-single-node\/runtime\/deploy\.sh/,
-    /infra\/aws\/day030-single-node\/scripts\/(?:publish-images|validate-ec2-instance)\.cjs/,
+    /infra\/aws\/archived\/single-node-candidate\/runtime\/deploy\.sh/,
+    /infra\/aws\/archived\/single-node-candidate\/scripts\/(?:publish-images|validate-ec2-instance)\.cjs/,
     /aws\s+ssm\s+send-command/,
   ];
   for (const name of activeWorkflowFiles) {
@@ -118,7 +116,7 @@ test('AWS deployment template is inactive and no active workflow can assume its 
 
 test('manual rollback verifies the recorded digest before changing the active release', () => {
   const rollback = fs.readFileSync(
-    path.join(root, 'infra', 'aws', 'day030-single-node', 'runtime', 'rollback.sh'),
+    path.join(candidate, 'runtime', 'rollback.sh'),
     'utf8'
   );
   const pullIndex = rollback.indexOf('docker pull --platform linux/amd64');
