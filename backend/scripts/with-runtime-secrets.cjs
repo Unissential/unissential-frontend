@@ -3,14 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function loadRuntimeSecrets(environment = process.env) {
-  const day031Directory = environment.DAY031_RUNTIME_SECRETS_DIR;
-  if (day031Directory) {
-    const scope = environment.DAY031_SECRET_SCOPE;
+  const developmentDirectory = environment.UNISSENTIAL_RUNTIME_SECRETS_DIR;
+  if (developmentDirectory) {
+    const scope = environment.UNISSENTIAL_SECRET_SCOPE;
     if (scope !== 'backend' && scope !== 'migration') {
-      throw new Error('Invalid Day 031 runtime secret scope');
+      throw new Error('Invalid Unissential runtime secret scope');
     }
     const read = (filename) => {
-      const value = fs.readFileSync(path.join(day031Directory, filename), 'utf8').replace(/\r?\n$/, '');
+      const value = fs.readFileSync(path.join(developmentDirectory, filename), 'utf8').replace(/\r?\n$/, '');
       if (!value) throw new Error(`Required runtime secret ${filename} is empty`);
       return value;
     };
@@ -20,7 +20,7 @@ function loadRuntimeSecrets(environment = process.env) {
     const user = escape(read('db-user'));
     const password = escape(read('db-password'));
     environment.DATABASE_URL = `postgresql://${user}:${password}@postgres:5432/unissential` +
-      '?schema=public&sslmode=require&sslaccept=strict&sslcert=%2Frun%2Fday031%2Fca.crt';
+      '?schema=public&sslmode=require&sslaccept=strict&sslcert=%2Frun%2Fdevelopment%2Fca.crt';
     if (scope === 'backend') {
       environment.JWT_SECRET = read('jwt-secret');
       environment.SMTP_USER = read('smtp-user');

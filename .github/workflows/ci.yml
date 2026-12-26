@@ -50,7 +50,7 @@ jobs:
         continue-on-error: false
 
       - name: Verify inactive AWS deployment workflow template
-        run: node --test infra/aws/day030-single-node/tests/*.test.cjs
+        run: node --test infra/aws/archived/single-node-candidate/tests/*.test.cjs
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

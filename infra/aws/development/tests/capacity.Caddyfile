@@ -1,0 +1,7 @@
+{
+	local_certs
+}
+
+development.test {
+	reverse_proxy backend:5000
+}
