@@ -108,9 +108,9 @@ remain usage-based as noted.
 
 | Component | Rate / calculation | Status | Monthly cost |
 |---|---:|---|---:|
-| RDS PostgreSQL `db.t4g.micro`, Single-AZ | $0.016/hour Ã— 730 | User-confirmed Ohio AWS Pricing API result | **$11.68** |
-| gp3 at initial 20 GiB | $0.115/GiB-month Ã— 20 | User-confirmed Ohio AWS Pricing API result | **$2.30** |
-| gp3 at autoscale ceiling 100 GiB | $0.115/GiB-month Ã— 100 | Same confirmed rate; billed only if storage expands | **up to $11.50** |
+| RDS PostgreSQL `db.t4g.micro`, Single-AZ | $0.016/hour × 730 | User-confirmed Ohio AWS Pricing API result | **$11.68** |
+| gp3 at initial 20 GiB | $0.115/GiB-month × 20 | User-confirmed Ohio AWS Pricing API result | **$2.30** |
+| gp3 at autoscale ceiling 100 GiB | $0.115/GiB-month × 100 | Same confirmed rate; billed only if storage expands | **up to $11.50** |
 | RDS-managed admin secret | $0.40/secret-month | AWS Secrets Manager published rate | $0.40 |
 | Migration secret | $0.40/secret-month | AWS Secrets Manager published rate; retained after setting migration role `NOLOGIN` | $0.40 |
 | Application credential secret | $0.40/secret-month | AWS Secrets Manager published rate; created separately after migrations | $0.40 |

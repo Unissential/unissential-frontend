@@ -19,7 +19,7 @@ Estimate date: 2026-12-18. USD list-price model for `us-east-2` / Linux, no cred
 - Internet data transfer out: 5 GiB from EC2 at an assumed `$0.09/GiB`: `$0.45`. This includes API/image response traffic; more egress scales linearly. Internet ingress is not charged in this estimate.
 - Cloudflare DNS update requests are modeled at `$0` on an existing zone/plan; paid Cloudflare plan costs are excluded.
 
-The SES and Amplify lines above are **historical modeling assumptions**, not verified current account charges. SES pricing depends on the account's current plan: for example, published Essentials outbound email pricing can differ from the Ã -la-carte assumption and some plans have monthly fees. Amplify SSR request and compute charges are not included in the simplified Hosting allowance. Confirm the actual SES plan, all applicable Amplify meters and current regional prices before approval; changing the plan is not authorized by this document.
+The SES and Amplify lines above are **historical modeling assumptions**, not verified current account charges. SES pricing depends on the account's current plan: for example, published Essentials outbound email pricing can differ from the à-la-carte assumption and some plans have monthly fees. Amplify SSR request and compute charges are not included in the simplified Hosting allowance. Confirm the actual SES plan, all applicable Amplify meters and current regional prices before approval; changing the plan is not authorized by this document.
 
 The isolated 2-vCPU/2-GiB Ubuntu 24.04 capacity run passed the tested synthetic workload. This verification supports retaining `t3.small` as the proposed development instance size; it does not verify actual EC2 CPU-credit, disk, network or transfer charges. AWS account and budget values remain unverified from this local test.
 
@@ -29,11 +29,11 @@ The isolated 2-vCPU/2-GiB Ubuntu 24.04 capacity run passed the tested synthetic 
 |---|---:|---:|---:|---:|
 | EC2 `t3.small` Linux | `$0.0208/hour` | `$3.66` | `$4.58` | `$15.18` |
 | Standard-mode CPU surplus | No surplus billing; baseline throttling instead | `$0.00` | `$0.00` | `$0.00` |
-| Persistent encrypted `gp3` root volume | 30 GiB Ã— `$0.08/GiB-month` | `$2.40` | `$2.40` | `$2.40` |
+| Persistent encrypted `gp3` root volume | 30 GiB × `$0.08/GiB-month` | `$2.40` | `$2.40` | `$2.40` |
 | Public IPv4 while running | `$0.005/hour` | `$0.88` | `$1.10` | `$3.65` |
 | Private S3 images + backups | 10 GiB storage + requests | `$0.24` | `$0.24` | `$0.24` |
 | SES email | 1,000 messages | `$0.10` | `$0.10` | `$0.10` |
-| Secrets Manager | 3 secrets Ã— `$0.40/month` | `$1.20` | `$1.20` | `$1.20` |
+| Secrets Manager | 3 secrets × `$0.40/month` | `$1.20` | `$1.20` | `$1.20` |
 | CloudWatch metrics, alarms, logs | Assumptions above | `$0.88` | `$0.88` | `$0.88` |
 | SNS notifications | 20 email notices | `$0.001` | `$0.001` | `$0.001` |
 | Scheduler + Lambda | 44 schedule invocations | `$0.001` | `$0.001` | `$0.001` |
@@ -46,7 +46,7 @@ Rounded totals are sums before display rounding. The 176-hour case is below the 
 
 ## CPU-credit and budget controls
 
-The launch template explicitly uses T3 **standard** credit mode. Once accrued credits are consumed, the instance is constrained to its CPU baseline and cannot continue bursting; no surplus-credit line is charged. If an owner changes it to Unlimited, sustained high-CPU work can incur surplus charges (current EC2 pricing lists `$0.05` per surplus vCPU-hour for Linux T3 family usage); at continuous 100% CPU on both vCPUs for 176 hours, a conservative upper illustration is about `1.6 vCPU Ã— 176 Ã— $0.05 = $14.08` above instance runtime, before credit-balance effects. Do not change the mode without updating the budget.
+The launch template explicitly uses T3 **standard** credit mode. Once accrued credits are consumed, the instance is constrained to its CPU baseline and cannot continue bursting; no surplus-credit line is charged. If an owner changes it to Unlimited, sustained high-CPU work can incur surplus charges (current EC2 pricing lists `$0.05` per surplus vCPU-hour for Linux T3 family usage); at continuous 100% CPU on both vCPUs for 176 hours, a conservative upper illustration is about `1.6 vCPU × 176 × $0.05 = $14.08` above instance runtime, before credit-balance effects. Do not change the mode without updating the budget.
 
 The `$15` AWS Budget sends account-wide actual-spend notifications at 80% and 100%; it is **not** a hard cap and will not stop an instance. The estimate does not include other account resources, taxes, support, or a separately billed Cloudflare plan. Alert delivery depends on confirming the SNS email subscription. Add a project/tag budget in the billing console if the account contains unrelated spend, and review AWS Cost Explorer weekly during initial use.
 

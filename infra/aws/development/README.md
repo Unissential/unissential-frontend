@@ -41,7 +41,7 @@ Manual stop must invoke the graceful-stop Lambda (which performs that same SSM p
     {
       "Effect": "Allow",
       "Action": "lambda:InvokeFunction",
-      "Resource": "arn:aws:lambda:us-east-2:123456789012:function:unissential-unissential-dev-stop-REPLACE_WITH_STACK_NAME"
+      "Resource": "arn:aws:lambda:us-east-2:123456789012:function:unissential-dev-stop"
     },
     {
       "Effect": "Allow",

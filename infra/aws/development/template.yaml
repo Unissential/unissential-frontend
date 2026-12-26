@@ -579,7 +579,7 @@ Resources:
 
           cat > /etc/systemd/system/unissential-dev-dns-update.service <<'EOF'
           [Unit]
-          Description=Update only the Unissential development development API DNS record
+          Description=Update only the Unissential development API DNS record
           After=network-online.target
           StartLimitIntervalSec=0
           [Service]
@@ -642,7 +642,7 @@ Resources:
   Notifications:
     Type: AWS::SNS::Topic
     Properties:
-      DisplayName: Unissential Development development alerts
+      DisplayName: Unissential Development alerts
       Tags:
         - Key: Project
           Value: Unissential-Development
